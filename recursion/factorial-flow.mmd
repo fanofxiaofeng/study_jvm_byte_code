@@ -1,0 +1,44 @@
+---
+title: factorial(n) · 一个帧内的指令流转
+config:
+  look: handDrawn
+  theme: classic
+---
+flowchart TD
+    start((帧创建))
+    n0["[0] <i>iload_0</i><br/>栈 [n]"]
+    n1["[1] <i>iconst_1</i><br/>栈 [n, 1]"]
+    n2{"[2] <i>if_icmpgt 9</i><br/>n &gt; 1 ?"}
+
+    subgraph base["n &lt;= 1：base 分支"]
+        direction TB
+        b5["[5] <i>iconst_1</i><br/>栈 [1]"]
+        b6["[6] <i>goto 17</i>"]
+        b5 --> b6
+    end
+
+    subgraph rec["n &gt; 1：递归分支"]
+        direction TB
+        r9["[9] <i>iload_0</i><br/>栈 [n]"]
+        r10["[10] <i>iload_0</i><br/>栈 [n, n]"]
+        r11["[11] <i>iconst_1</i><br/>栈 [n, n, 1]<br/>峰值 stack=3"]
+        r12["[12] <i>isub</i><br/>栈 [n, n-1]"]
+        r13["[13] <i>invokestatic</i><br/>弹参，压新帧<br/>本帧 栈 [n] 等待"]
+        r16["[16] <i>imul</i><br/>栈 [n * r]"]
+        r9 --> r10
+        r10 --> r11
+        r11 --> r12
+        r12 --> r13
+        r13 --> r16
+    end
+
+    n17["[17] <i>ireturn</i><br/>弹出返回值"]
+    stop((帧销毁))
+    start --> n0
+    n0 --> n1
+    n1 --> n2
+    n2 -->|n &gt; 1| r9
+    n2 -->|n &lt;= 1| b5
+    b6 --> n17
+    r16 --> n17
+    n17 --> stop
