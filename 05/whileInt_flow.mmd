@@ -1,5 +1,8 @@
 ---
 title: whileInt · 两种排法对照
+config:
+  look: sketchy
+  theme: redux-color
 ---
 flowchart LR
     subgraph spec["规范 3.5（判断放末尾）"]
@@ -34,7 +37,7 @@ flowchart LR
         j1["[1] <i>istore_1</i>"]
         j2["[2] <i>iload_1</i>"]
         j3["[3] <i>bipush 100</i>"]
-        j5{"[5] <i>if_icmpge 14</i><br/>i &lt; 100 ?"}
+        j5{"[5] <i>if_icmpge 14</i><br/>i &gt;= 100 ?"}
         j8["[8] <i>iinc 1, 1</i>"]
         j11["[11] <i>goto 2</i>"]
         j14["[14] <i>return</i>"]
@@ -45,8 +48,8 @@ flowchart LR
         j1 --> j2
         j2 --> j3
         j3 --> j5
-        j5 -->|Yes| j8
-        j5 -->|No| j14
+        j5 -->|Yes| j14
+        j5 -->|No| j8
         j8 --> j11
         j11 --> j2
         j14 --> j_stop
