@@ -423,8 +423,8 @@ public class ControlFlowDemo {
             case RETURN -> "return void";
             case DCONST_0 -> "push 0.0";
             case DCONST_1 -> "push 1.0";
-            case DLOAD_1 -> "push i (2 slots)";
-            case DSTORE_1 -> "pop → i (2 slots)";
+            case DLOAD_1 -> "push i (2 depth units)";
+            case DSTORE_1 -> "pop → i (2 local slots)";
             case DADD -> "pop 2, push sum";
             case LDC2_W -> "push pool " + operand;
             case DCMPG, DCMPL -> "compare → int";
@@ -1479,7 +1479,7 @@ public class ControlFlowDemo {
             label(g, "locals", LEFT, 28);
             g.setFont(MONO_SMALL);
             g.setColor(PAIR_COLOR);
-            g.drawString("dashed = one long/double across 2 slots", LEFT + 56, 28);
+            g.drawString("dashed = one long/double: 2 slots (locals) / 2 units (stack)", LEFT + 56, 28);
 
             int x = LEFT;
             int slotNumber = 0;
@@ -1549,7 +1549,7 @@ public class ControlFlowDemo {
 
             g.setFont(MONO);
             g.setColor(MUTED);
-            g.drawString("depth = " + usedUnits + " / " + ex.maxStack(), 152,
+            g.drawString("depth = " + usedUnits + " / " + ex.maxStack() + " units", 152,
                     bottom - STACK_UNIT_HEIGHT / 2 + 4);
         }
 
@@ -1564,7 +1564,7 @@ public class ControlFlowDemo {
             g.setStroke(new BasicStroke(1f));
             g.setFont(MONO_SMALL);
             g.setColor(MUTED);
-            g.drawString("slot " + unit, LEFT + 6, y + 13);
+            g.drawString("unit " + unit, LEFT + 6, y + 13);
         }
 
         private void paintStackSlot(Graphics2D g, int bottom, int unit,
@@ -1576,7 +1576,7 @@ public class ControlFlowDemo {
                     fresh ? 2f : 1f);
             g.setFont(MONO_SMALL);
             g.setColor(fresh ? new Color(220, 235, 255) : MUTED);
-            g.drawString("slot " + unit, LEFT + 6, y + 13);
+            g.drawString("unit " + unit, LEFT + 6, y + 13);
             if (part == 0) {
                 g.setFont(VALUE_FONT);
                 g.setColor(fresh ? Color.WHITE : INK);
