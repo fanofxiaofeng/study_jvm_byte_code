@@ -1,0 +1,28 @@
+@startuml nan_flow
+title dcmpg / dcmpl 与 NaN
+
+start
+:[0]  //dload_1//  (压入 d，2 个 depth unit);
+:[1]  //ldc2_w #4//  (压入 100.0);
+if (比较 d 与 100.0) then (使用 //dcmpg//)
+  :[4]  //dcmpg//;
+  note right
+    d 是 NaN → 压入 1
+    否则：d>100 压 1，d=100 压 0，d<100 压 -1
+  end note
+  :[5]  //ifge 10//  (r >= 0 就跳);
+else (使用 //dcmpl//)
+  :[4]  //dcmpl//;
+  note right
+    d 是 NaN → 压入 -1
+    否则：d>100 压 1，d=100 压 0，d<100 压 -1
+  end note
+  :[5]  //ifle 10//  (r <= 0 就跳);
+endif
+if (跳转发生？) then (是)
+  :[10]  //iconst_m1//  +  [11]  //ireturn//  (返回 -1);
+else (否)
+  :[8]  //iconst_1//  +  [9]  //ireturn//  (返回 1);
+endif
+stop
+@enduml
