@@ -28,14 +28,14 @@ import javax.swing.Timer;
 import javax.swing.border.TitledBorder;
 
 /**
- * Step-by-step walkthrough of recursive calls: static int fact(int n).
+ * Step-by-step walkthrough of recursive calls: static int factorial(int n).
  *
  * <pre>
- *   fact(3) calls fact(2), which calls fact(1); each call pushes a new frame.
+ *   factorial(3) calls factorial(2), which calls factorial(1); each call pushes a new frame.
  *   While a frame waits for its callee, its operand stack already holds n.
  * </pre>
  *
- * max_stack = 3, max_locals = 1, args_size = 1 for every fact frame.
+ * max_stack = 3, max_locals = 1, args_size = 1 for every factorial frame.
  * Step into pushes a callee frame; step over evaluates the call in one step.
  *
  * Run with:
@@ -61,7 +61,7 @@ public class RecursionDemo {
     private static final Font MONO_SMALL = new Font(Font.MONOSPACED, Font.PLAIN, 10);
     private static final Font SANS_SMALL = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
 
-    // ---- bytecode of fact(int) (javac 21, stack=3, locals=1, args_size=1) ----
+    // ---- bytecode of factorial(int) (javac 21, stack=3, locals=1, args_size=1) ----
     private record Insn(int offset, String mnemonic, String effect) {
     }
 
@@ -75,7 +75,7 @@ public class RecursionDemo {
             new Insn(10, "iload_0", "push n (the argument)"),
             new Insn(11, "iconst_1", "push 1"),
             new Insn(12, "isub", "n - 1"),
-            new Insn(13, "invokestatic", "call fact(n - 1)"),
+            new Insn(13, "invokestatic", "call factorial(n - 1)"),
             new Insn(16, "imul", "n * result"),
             new Insn(17, "ireturn", "return"));
 
@@ -91,7 +91,7 @@ public class RecursionDemo {
         }
     }
 
-    /** The simulator: a call stack of fact frames plus the current step. */
+    /** The simulator: a call stack of factorial frames plus the current step. */
     private static final class Sim {
         final int start;
         final List<Frame> frames = new ArrayList<>();
@@ -103,7 +103,7 @@ public class RecursionDemo {
         Sim(int n) {
             start = n;
             frames.add(new Frame(n));
-            description = "main calls fact(" + n + "): first frame pushed, pc = 0.";
+            description = "main calls factorial(" + n + "): first frame pushed, pc = 0.";
         }
 
         Frame top() {
@@ -132,67 +132,67 @@ public class RecursionDemo {
                 case 0 -> {
                     f.stack.add(f.n);
                     f.pc = 1;
-                    description = "fact(" + f.n + ") iload_0: push n = " + f.n + ".";
+                    description = "factorial(" + f.n + ") iload_0: push n = " + f.n + ".";
                 }
                 case 1 -> {
                     f.stack.add(1);
                     f.pc = 2;
-                    description = "fact(" + f.n + ") iconst_1: push 1.";
+                    description = "factorial(" + f.n + ") iconst_1: push 1.";
                 }
                 case 2 -> {
                     int b = pop(f);
                     int a = pop(f);
                     if (a > b) {
                         f.pc = 5;
-                        description = "fact(" + f.n + ") if_icmpgt: " + f.n + " > 1, jump to 9 (recursive branch).";
+                        description = "factorial(" + f.n + ") if_icmpgt: " + f.n + " > 1, jump to 9 (recursive branch).";
                     } else {
                         f.pc = 3;
-                        description = "fact(" + f.n + ") if_icmpgt: " + f.n + " <= 1, fall through (base case).";
+                        description = "factorial(" + f.n + ") if_icmpgt: " + f.n + " <= 1, fall through (base case).";
                     }
                 }
                 case 3 -> {
                     f.stack.add(1);
                     f.pc = 4;
-                    description = "fact(" + f.n + ") iconst_1: the result is 1.";
+                    description = "factorial(" + f.n + ") iconst_1: the result is 1.";
                 }
                 case 4 -> {
                     f.pc = 11;
-                    description = "fact(" + f.n + ") goto 17: skip to ireturn.";
+                    description = "factorial(" + f.n + ") goto 17: skip to ireturn.";
                 }
                 case 5 -> {
                     f.stack.add(f.n);
                     f.pc = 6;
-                    description = "fact(" + f.n + ") iload_0: keep n on the stack for the later imul.";
+                    description = "factorial(" + f.n + ") iload_0: keep n on the stack for the later imul.";
                 }
                 case 6 -> {
                     f.stack.add(f.n);
                     f.pc = 7;
-                    description = "fact(" + f.n + ") iload_0: push n again, to compute n - 1.";
+                    description = "factorial(" + f.n + ") iload_0: push n again, to compute n - 1.";
                 }
                 case 7 -> {
                     f.stack.add(1);
                     f.pc = 8;
-                    description = "fact(" + f.n + ") iconst_1: push 1.";
+                    description = "factorial(" + f.n + ") iconst_1: push 1.";
                 }
                 case 8 -> {
                     int b = pop(f);
                     int a = pop(f);
                     f.stack.add(a - b);
                     f.pc = 9;
-                    description = "fact(" + f.n + ") isub: pop " + a + " and " + b + ", push " + (a - b) + ".";
+                    description = "factorial(" + f.n + ") isub: pop " + a + " and " + b + ", push " + (a - b) + ".";
                 }
                 case 9 -> {
                     int arg = pop(f);
                     if (over) {
-                        int r = fact(arg);
+                        int r = factorial(arg);
                         f.stack.add(r);
                         f.pc = 10;
-                        description = "fact(" + f.n + ") invokestatic (stepped over): fact(" + arg + ") = " + r
+                        description = "factorial(" + f.n + ") invokestatic (stepped over): factorial(" + arg + ") = " + r
                                 + ", push the result.";
                     } else {
                         f.waiting = true;
                         frames.add(new Frame(arg));
-                        description = "fact(" + f.n + ") invokestatic: push a new frame for fact(" + arg + "); "
+                        description = "factorial(" + f.n + ") invokestatic: push a new frame for factorial(" + arg + "); "
                                 + "the caller keeps " + f.stack.get(f.stack.size() - 1) + " on its stack and waits.";
                     }
                 }
@@ -201,7 +201,7 @@ public class RecursionDemo {
                     int a = pop(f);
                     f.stack.add(a * b);
                     f.pc = 11;
-                    description = "fact(" + f.n + ") imul: pop " + a + " and " + b + ", push " + (a * b) + ".";
+                    description = "factorial(" + f.n + ") imul: pop " + a + " and " + b + ", push " + (a * b) + ".";
                 }
                 case 11 -> {
                     int r = pop(f);
@@ -209,13 +209,13 @@ public class RecursionDemo {
                     if (frames.isEmpty()) {
                         done = true;
                         result = r;
-                        description = "ireturn: fact(" + start + ") returns " + r + "; the call stack is empty.";
+                        description = "ireturn: factorial(" + start + ") returns " + r + "; the call stack is empty.";
                     } else {
                         Frame caller = top();
                         caller.stack.add(r);
                         caller.waiting = false;
                         caller.pc = 10;
-                        description = "ireturn: fact(" + f.n + ") returns " + r + "; caller fact(" + caller.n
+                        description = "ireturn: factorial(" + f.n + ") returns " + r + "; caller factorial(" + caller.n
                                 + ") pushes the result and resumes at imul.";
                     }
                 }
@@ -227,8 +227,8 @@ public class RecursionDemo {
             return true;
         }
 
-        private static int fact(int n) {
-            return n <= 1 ? 1 : n * fact(n - 1);
+        private static int factorial(int n) {
+            return n <= 1 ? 1 : n * factorial(n - 1);
         }
     }
 
@@ -254,7 +254,7 @@ public class RecursionDemo {
     }
 
     /**
-     * Headless helper: writes one PNG per interesting moment of fact(3), which
+     * Headless helper: writes one PNG per interesting moment of factorial(3), which
      * is handy for the article figures and for checking the layout without a
      * display.
      */
@@ -305,7 +305,7 @@ public class RecursionDemo {
     }
 
     private void createAndShowGui() {
-        JFrame frame = new JFrame("JVM recursion demo — fact(n) call stack");
+        JFrame frame = new JFrame("JVM recursion demo — factorial(n) call stack");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setLayout(new BorderLayout());
 
@@ -452,9 +452,9 @@ public class RecursionDemo {
 
     private static final class SourceView extends JPanel {
         private static final String[] LINES = {
-                "public class Fact {",
-                "    static int fact(int n) {",
-                "        return n <= 1 ? 1 : n * fact(n - 1);",
+                "public class Factorial {",
+                "    static int factorial(int n) {",
+                "        return n <= 1 ? 1 : n * factorial(n - 1);",
                 "    }",
                 "}"
         };
@@ -465,7 +465,7 @@ public class RecursionDemo {
             setBackground(Color.WHITE);
             setPreferredSize(new Dimension(480, 186));
             setMinimumSize(new Dimension(420, 186));
-            setBorder(new TitledBorder("Fact.java"));
+            setBorder(new TitledBorder("Factorial.java"));
         }
 
         void setActiveLine(int line) {
@@ -502,7 +502,7 @@ public class RecursionDemo {
 
             g.setFont(SANS_SMALL);
             g.setColor(MUTED);
-            g.drawString("recursive method: static int fact(int n)", 44, top + LINES.length * lineHeight + 6);
+            g.drawString("recursive method: static int factorial(int n)", 44, top + LINES.length * lineHeight + 6);
         }
     }
 
@@ -617,7 +617,7 @@ public class RecursionDemo {
                 g.setColor(RETURN_COLOR);
                 g.drawRoundRect(x, startY, CARD_W, 44, 12, 12);
                 g.setFont(MONO);
-                g.drawString("main received fact(" + sim.start + ") = " + sim.result
+                g.drawString("main received factorial(" + sim.start + ") = " + sim.result
                         + "; call stack is empty", x + 16, startY + 27);
             }
 
@@ -636,11 +636,11 @@ public class RecursionDemo {
 
             g.setFont(CODE_FONT);
             g.setColor(new Color(33, 33, 33));
-            g.drawString("fact(" + f.n + ")", x + 16, y + 26);
+            g.drawString("factorial(" + f.n + ")", x + 16, y + 26);
 
             g.setFont(SANS_SMALL);
             g.setColor(f.waiting ? MUTED : CODE_COLOR);
-            String state = f.waiting ? "waiting for fact(" + (f.n - 1) + ")" : "running";
+            String state = f.waiting ? "waiting for factorial(" + (f.n - 1) + ")" : "running";
             g.drawString(state, x + CARD_W - 16 - g.getFontMetrics().stringWidth(state), y + 26);
 
             g.setFont(SANS_SMALL);
