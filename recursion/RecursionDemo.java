@@ -295,8 +295,9 @@ public class RecursionDemo {
         g.fillRect(0, 0, 800, 700);
         view.paint(g);
         g.dispose();
-        int content = view.contentBottom() + 20;
-        ImageIO.write(img.getSubimage(0, 0, 800 * scale, Math.min(700, content) * scale),
+        int top = Math.max(0, view.contentTop());
+        int bottom = Math.min(700, view.contentBottom());
+        ImageIO.write(img.getSubimage(0, top * scale, 800 * scale, (bottom - top) * scale),
                 "png", file);
     }
 
@@ -314,12 +315,21 @@ public class RecursionDemo {
         control.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         nSpinner = new JSpinner(new SpinnerNumberModel(3, 1, 5, 1));
-        ((JSpinner.DefaultEditor) nSpinner.getEditor()).getTextField().setColumns(3);
+        JSpinner.DefaultEditor nEditor = (JSpinner.DefaultEditor) nSpinner.getEditor();
+        nEditor.getTextField().setColumns(3);
+        nEditor.getTextField().addActionListener(e -> resetDemo());
+
+        nSpinner.setToolTipText("n must be between 1 and 5");
+
+        JButton applyButton = new JButton("Apply");
+        applyButton.setToolTipText("Re-simulate with the new n (1-5); the call stack resets");
+        applyButton.addActionListener(e -> resetDemo());
 
         JPanel argGroup = new JPanel();
         argGroup.setBorder(BorderFactory.createEtchedBorder());
-        argGroup.add(new JLabel("n ="));
+        argGroup.add(new JLabel("n (1-5) ="));
         argGroup.add(nSpinner);
+        argGroup.add(applyButton);
 
         control.add(row("argument", DEMO_COLOR, argGroup));
 
@@ -372,8 +382,6 @@ public class RecursionDemo {
         stepOverButton.addActionListener(e -> doStepOver());
         runButton.addActionListener(e -> startRun());
         resetButton.addActionListener(e -> resetDemo());
-        nSpinner.addChangeListener(e -> resetDemo());
-
         resetDemo();
 
         frame.setSize(1400, 880);
@@ -410,6 +418,11 @@ public class RecursionDemo {
 
     private void resetDemo() {
         timer.stop();
+        try {
+            nSpinner.commitEdit();
+        } catch (java.text.ParseException e) {
+            // 输入框里不是合法数字时，沿用 spinner 的旧值
+        }
         int n = ((Number) nSpinner.getValue()).intValue();
         sim = new Sim(n);
         stepIntoButton.setEnabled(true);
@@ -565,7 +578,7 @@ public class RecursionDemo {
 
     private static final class FrameStackView extends JPanel {
         private static final int CARD_W = 620;
-        private static final int CARD_H = 104;
+        private static final int CARD_H = 116;
         private static final int CARD_GAP = 10;
 
         private Sim sim;
@@ -581,12 +594,26 @@ public class RecursionDemo {
             repaint();
         }
 
-        /** Bottom of the painted stack, used to crop the headless exports. */
+        /** The stack grows upward: the first frame sits at the bottom. */
+        private int bottomY() {
+            return getHeight() - 144;
+        }
+
+        private int topFrameY() {
+            return bottomY() - (sim.frames.size() - 1) * (CARD_H + CARD_GAP);
+        }
+
+        private int titleY() {
+            return sim.frames.isEmpty() ? 26 : Math.max(26, topFrameY() - 28);
+        }
+
+        /** Painted block, used to crop the headless exports. */
+        int contentTop() {
+            return sim == null || sim.frames.isEmpty() ? 0 : titleY() - 22;
+        }
+
         int contentBottom() {
-            if (sim == null || sim.frames.isEmpty()) {
-                return 120;
-            }
-            return 48 + sim.frames.size() * (CARD_H + CARD_GAP);
+            return sim == null || sim.frames.isEmpty() ? 102 : bottomY() + CARD_H + 6;
         }
 
         @Override
@@ -600,30 +627,30 @@ public class RecursionDemo {
 
             g.setFont(MONO);
             g.setColor(MUTED);
-            g.drawString(sim.done ? "call stack — empty" : "call stack — top frame is running", 30, 26);
+            g.drawString(sim.done ? "call stack — empty" : "call stack — top frame is running", 30, titleY());
 
             int x = (getWidth() - CARD_W) / 2;
             int count = sim.frames.size();
-            int startY = 48;
             for (int i = 0; i < count; i++) {
                 Frame f = sim.frames.get(i);
-                int y = startY + (count - 1 - i) * (CARD_H + CARD_GAP);
+                int y = bottomY() - i * (CARD_H + CARD_GAP);
                 paintFrame(g, x, y, f, i == count - 1);
             }
 
             if (sim.done) {
+                int chipY = sim.frames.isEmpty() ? titleY() + 16 : bottomY() - CARD_H;
                 g.setColor(new Color(232, 245, 233));
-                g.fillRoundRect(x, startY, CARD_W, 44, 12, 12);
+                g.fillRoundRect(x, chipY, CARD_W, 44, 12, 12);
                 g.setColor(RETURN_COLOR);
-                g.drawRoundRect(x, startY, CARD_W, 44, 12, 12);
+                g.drawRoundRect(x, chipY, CARD_W, 44, 12, 12);
                 g.setFont(MONO);
                 g.drawString("main received factorial(" + sim.start + ") = " + sim.result
-                        + "; call stack is empty", x + 16, startY + 27);
+                        + "; call stack is empty", x + 16, chipY + 27);
             }
 
             g.setFont(SANS_SMALL);
             g.setColor(MUTED);
-            g.drawString("each frame has its own local variable table (n) and operand stack", 30, 676);
+            g.drawString("each frame has its own local variable table (n) and operand stack", 30, 690);
         }
 
         private void paintFrame(Graphics2D g, int x, int y, Frame f, boolean top) {
@@ -645,39 +672,55 @@ public class RecursionDemo {
 
             g.setFont(SANS_SMALL);
             g.setColor(MUTED);
-            g.drawString("local variable table", x + 16, y + 50);
-            g.drawString("operand stack", x + 230, y + 50);
+            g.drawString("local variable table", x + 16, y + 42);
+            g.drawString("operand stack", x + 230, y + 42);
 
+            // 局部变量表：一格一个 slot，画名字、值和 slot 编号
             g.setColor(VALUE_FILL);
-            g.fillRect(x + 16, y + 56, 150, 34);
+            g.fillRect(x + 16, y + 46, 150, 40);
             g.setColor(GRID_LINE);
-            g.drawRect(x + 16, y + 56, 150, 34);
+            g.drawRect(x + 16, y + 46, 150, 40);
             g.setFont(MONO);
             g.setColor(new Color(33, 33, 33));
-            g.drawString("n = " + f.n, x + 28, y + 78);
+            g.drawString("n", x + 26, y + 62);
+            g.setFont(MONO_SMALL);
+            g.setColor(MUTED);
+            String type = "int";
+            g.drawString(type, x + 158 - g.getFontMetrics().stringWidth(type), y + 62);
+            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 16));
+            g.setColor(new Color(33, 33, 33));
+            String nv = String.valueOf(f.n);
+            g.drawString(nv, x + 91 - g.getFontMetrics().stringWidth(nv) / 2, y + 80);
+            g.setFont(SANS_SMALL);
+            g.setColor(MUTED);
+            g.drawString("slot 0", x + 91 - g.getFontMetrics().stringWidth("slot 0") / 2, y + 100);
 
+            // 操作数栈：竖着排，底在下，和第一篇的帧图一致
             for (int u = 0; u < 3; u++) {
-                int cx = x + 230 + u * 50;
+                int cy = y + 46 + (2 - u) * 22;
                 g.setColor(EMPTY_FILL);
-                g.fillRect(cx, y + 56, 44, 34);
+                g.fillRect(x + 230, cy, 60, 20);
                 g.setColor(GRID_LINE);
-                g.drawRect(cx, y + 56, 44, 34);
+                g.drawRect(x + 230, cy, 60, 20);
+                g.setFont(SANS_SMALL);
+                g.setColor(MUTED);
+                g.drawString("unit " + u, x + 296, cy + 14);
             }
             for (int u = 0; u < f.stack.size(); u++) {
-                int cx = x + 230 + u * 50;
+                int cy = y + 46 + (2 - u) * 22;
                 g.setColor(VALUE_FILL);
-                g.fillRect(cx, y + 56, 44, 34);
+                g.fillRect(x + 230, cy, 60, 20);
                 g.setColor(GRID_LINE);
-                g.drawRect(cx, y + 56, 44, 34);
-                g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
+                g.drawRect(x + 230, cy, 60, 20);
+                g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
                 g.setColor(new Color(33, 33, 33));
                 String v = String.valueOf(f.stack.get(u));
-                g.drawString(v, cx + (44 - g.getFontMetrics().stringWidth(v)) / 2, y + 78);
+                g.drawString(v, x + 260 - g.getFontMetrics().stringWidth(v) / 2, cy + 14);
             }
 
             g.setFont(MONO_SMALL);
             g.setColor(MUTED);
-            g.drawString("depth " + f.stack.size() + " / 3  ·  pc " + f.pc, x + 420, y + 78);
+            g.drawString("depth " + f.stack.size() + " / 3  ·  pc " + f.pc, x + 340, y + 80);
         }
     }
 }
