@@ -1,19 +1,8 @@
-@startuml
+@startuml article01_flow
 start
-:**[0] iload_1**
-把局部变量表里 //slot 1// 压栈
-局部变量表：[this, a, b]
-操作数栈：[a];
-:**[1] iload_2**
-把局部变量表里 //slot 2// 压栈
-局部变量表：[this, a, b]
-操作数栈：[a, b];
-:**[2] iadd**
-弹出 b、a，相加后把 sum = a + b 的和压栈
-局部变量表：[this, a, b]
-操作数栈：[sum];
-:**[3] ireturn**
-把 sum 交回给 Demo.main，帧弹出
-方法结束;
+:**[0] //iload_1//**\n把局部变量表里 //slot 1// 压栈\n局部变量表：[this, a, b]\n操作数栈：[a];
+:**[1] //iload_2//**\n把局部变量表里 //slot 2// 压栈\n局部变量表：[this, a, b]\n操作数栈：[a, b];
+:**[2] //iadd//**\n弹出 b、a，相加后把 sum = a + b 的和压栈\n局部变量表：[this, a, b]\n操作数栈：[sum];
+:**[3] //ireturn//**\n把 sum 交回给 Demo.main，帧弹出\n方法结束;
 stop
 @enduml
