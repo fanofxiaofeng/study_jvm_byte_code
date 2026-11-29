@@ -236,12 +236,12 @@ public class MethodCallDemo {
                 case INVOKEVIRTUAL, INVOKESTATIC -> {
                     // Pop the arguments (and the receiver) into the new frame's locals.
                     List<String> calleeLocals = new ArrayList<>();
+                    String b = callerStack.remove(callerStack.size() - 1);
+                    String a = callerStack.remove(callerStack.size() - 1);
                     if (instance) {
                         callerStack.remove(callerStack.size() - 1);
                         calleeLocals.add("this");
                     }
-                    String b = callerStack.remove(callerStack.size() - 1);
-                    String a = callerStack.remove(callerStack.size() - 1);
                     calleeLocals.add(a);
                     calleeLocals.add(b);
                     resolved = true;
@@ -323,12 +323,9 @@ public class MethodCallDemo {
                             List.of(frameSnap(instance ? "caller: add12and13() — resumed"
                                             : "caller: add12and13Static() — resumed",
                                     "resumed", callerLocals, callerStack,
-                                    callerPc, -1, -1, true),
-                                    frameSnap(instance ? "callee: addTwo(int,int) — returned" : "callee: addTwoStatic(int,int) — returned",
-                                            "returned", calleeLocals, calleeStack,
-                                            in.offset() + in.op().length, -1, -1, false)),
+                                    callerPc, -1, -1, true)),
                             true,
-                            "ireturn 把 " + result + " 弹被调用者栈，再压回调用者栈；被调用帧就此结束，调用者从 pc = "
+                            "ireturn 把 " + result + " 弹被调用者栈，再压回调用者栈；被调用帧已弹出，调用者从 pc = "
                                     + callerPc + " 继续。"));
                     continue;
                 }
@@ -654,8 +651,8 @@ public class MethodCallDemo {
             setBorder(new TitledBorder("ShowCalls.java — source"));
         }
 
-        void setExample(Example ex) { this.ex = ex; }
-        void setStep(int step) { this.step = step; }
+        void setExample(Example ex) { this.ex = ex; repaint(); }
+        void setStep(int step) { this.step = step; repaint(); }
 
         @Override
         protected void paintComponent(Graphics g0) {
@@ -692,8 +689,8 @@ public class MethodCallDemo {
             setBorder(new TitledBorder("javap -v — decoded instructions"));
         }
 
-        void setExample(Example ex) { this.ex = ex; }
-        void setStep(int step) { this.step = step; }
+        void setExample(Example ex) { this.ex = ex; repaint(); }
+        void setStep(int step) { this.step = step; repaint(); }
 
         @Override
         protected void paintComponent(Graphics g0) {
@@ -747,8 +744,8 @@ public class MethodCallDemo {
             setBorder(new TitledBorder("Run-time constant pool — symbolic reference"));
         }
 
-        void setExample(Example ex) { this.ex = ex; }
-        void setStep(int step) { this.step = step; }
+        void setExample(Example ex) { this.ex = ex; repaint(); }
+        void setStep(int step) { this.step = step; repaint(); }
 
         @Override
         protected void paintComponent(Graphics g0) {
@@ -788,14 +785,25 @@ public class MethodCallDemo {
         private Example ex;
         private int step;
 
+        private static final int FRAME_H = 214;
+        private static final int FRAME_GAP = 18;
+
         FrameView() {
             setBackground(Color.WHITE);
             setPreferredSize(new Dimension(560, 520));
             setBorder(new TitledBorder("Frames — locals (slot) and operand stack (unit)"));
         }
 
-        void setExample(Example ex) { this.ex = ex; }
-        void setStep(int step) { this.step = step; }
+        void setExample(Example ex) { this.ex = ex; updatePreferredSize(); repaint(); }
+        void setStep(int step) { this.step = step; updatePreferredSize(); repaint(); }
+
+        private void updatePreferredSize() {
+            int count = ex == null || step >= ex.steps().size()
+                    ? 1 : ex.steps().get(step).frames().size();
+            int h = 24 + count * FRAME_H + Math.max(0, count - 1) * FRAME_GAP + 44;
+            setPreferredSize(new Dimension(560, h));
+            revalidate();
+        }
 
         @Override
         protected void paintComponent(Graphics g0) {
@@ -804,13 +812,11 @@ public class MethodCallDemo {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             Step active = ex.steps().get(step);
             List<FrameSnap> frames = active.frames();
-            int frameH = 214;
-            int gap = 18;
-            int totalH = frames.size() * frameH + Math.max(0, frames.size() - 1) * gap;
+            int totalH = frames.size() * FRAME_H + Math.max(0, frames.size() - 1) * FRAME_GAP;
             int y = Math.max(24, getHeight() - 40 - totalH);
             for (int i = frames.size() - 1; i >= 0; i--) {
                 y = drawFrame(g, frames.get(i), 14, y, getWidth() - 28);
-                y += gap;
+                y += FRAME_GAP;
             }
             drawText(g, ex.footer(), 18, getHeight() - 12, MUTED, SANS_SMALL);
             g.dispose();
