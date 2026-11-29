@@ -14,6 +14,5 @@ sequenceDiagram
     cp-->>caller: addTwo:(II)I
     caller->>callee: 创建帧，ref/12/13 → slot 0/1/2
     Note over callee: iload_1 / iload_2 / iadd
-    callee-->>caller: ireturn 25 → 调用者操作数栈顶
+    callee-->>caller: ireturn → 栈顶值压回调用者操作数栈
     Note over caller: pc = 8，准备执行 ireturn
-    Note over caller,callee: invokestatic（常量池 13 号项）不压 ref，12/13 → slot 0/1
