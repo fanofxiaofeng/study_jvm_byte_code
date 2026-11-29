@@ -1,0 +1,19 @@
+---
+title: 一次 invokevirtual 的时序
+config:
+  look: handDrawn
+  theme: classic
+---
+sequenceDiagram
+    participant caller as caller / add12and13()
+    participant cp as 常量池 7 号项
+    participant callee as callee / addTwo(int,int)
+
+    Note over caller: 操作数栈: ref, 12, 13
+    caller->>cp: invokevirtual（常量池 7 号项）— 解析符号引用
+    cp-->>caller: addTwo:(II)I
+    caller->>callee: 创建帧，ref/12/13 → slot 0/1/2
+    Note over callee: iload_1 / iload_2 / iadd
+    callee-->>caller: ireturn 25 → 调用者操作数栈顶
+    Note over caller: pc = 8，准备执行 ireturn
+    Note over caller,callee: invokestatic（常量池 13 号项）不压 ref，12/13 → slot 0/1
