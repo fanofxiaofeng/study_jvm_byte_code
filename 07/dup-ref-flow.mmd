@@ -1,0 +1,21 @@
+---
+title: dup 之后，两份引用分别去了哪里
+config:
+  look: handDrawn
+  theme: classic
+---
+flowchart TD
+    n0["<b>[0] new</b><br/>堆上分配 Point(x=0, y=0)<br/>栈：[ref A]"]
+    n3["<b>[3] dup</b><br/>复制栈顶引用<br/>栈：[ref A, ref A]"]
+    refs["两份 ref 指向同一个对象"]
+    init["<b>[6] invokespecial &lt;init&gt;</b><br/>消费 ref ① 作为 this<br/>写入 x=3、y=4"]
+    store["<b>[9] astore_1</b><br/>把 ref ② 存进 p<br/>栈：[]"]
+    spec["<b>规范 3.8 的变体</b><br/>没有 astore_1<br/>ref ② 由 areturn 直接返回"]
+
+    n0 --> n3 --> refs
+    refs -->|ref ①| init
+    refs -->|ref ②| store
+    refs -.->|ref ②| spec
+
+    classDef note fill:#fff8e1,stroke:#f4b400,stroke-dasharray:4 3,color:#6b4e00;
+    class spec note;
