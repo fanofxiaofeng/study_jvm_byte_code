@@ -1,0 +1,19 @@
+---
+title: "常量池 #7 的结构"
+config:
+  look: handDrawn
+  theme: classic
+---
+flowchart TD
+    n7["#7 <i>Fieldref</i>"]
+    n8["#8 <i>Class</i>"]
+    n9["#9 <i>NameAndType</i>"]
+    n10["#10 <i>Utf8</i> Example"]
+    n11["#11 <i>Utf8</i> i"]
+    n12["#12 <i>Utf8</i> I"]
+
+    n7 -->|"类引用"| n8
+    n7 -->|"名字与类型"| n9
+    n8 -->|"类名"| n10
+    n9 -->|"字段名（字段名为 i）"| n11
+    n9 -->|"描述符（I 表示 int）"| n12
