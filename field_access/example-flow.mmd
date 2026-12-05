@@ -1,0 +1,37 @@
+---
+title: example() 的指令流转
+config:
+  look: handDrawn
+  theme: classic
+---
+flowchart TD
+    start((start))
+    n0["`[0] _new #13_
+    局部变量表：[this]
+    操作数栈：[ref]`"]
+    n3["`[3] _dup_
+    局部变量表：[this]
+    操作数栈：[ref, ref]`"]
+    n4["`[4] _invokespecial #15_
+    局部变量表：[this]
+    构造器消费一份 ref
+    操作数栈：[ref]`"]
+    n7["`[7] _astore_1_
+    局部变量表：[this, o]
+    操作数栈：[]`"]
+    n8["`[8] _aload_0_
+    局部变量表：[this, o]
+    操作数栈：[ref]`"]
+    n9["`[9] _aload_1_
+    局部变量表：[this, o]
+    操作数栈：[ref, ref]，深度 2`"]
+    n10["`[10] _invokevirtual #16_
+    局部变量表：[this, o]
+    两个 ref 分别作接收者（slot 0）和实参（slot 1）
+    返回后压回一个 ref`"]
+    n13["`[13] _areturn_
+    局部变量表：[this, o]
+    返回栈顶的 ref，帧弹出`"]
+    stop((stop))
+
+    start --> n0 --> n3 --> n4 --> n7 --> n8 --> n9 --> n10 --> n13 --> stop
