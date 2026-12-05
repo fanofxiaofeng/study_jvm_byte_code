@@ -1,0 +1,32 @@
+---
+title: silly 的指令流转
+config:
+  look: handDrawn
+  theme: classic
+---
+flowchart TD
+    start((start))
+    n0["`[0] _aload_1_
+    局部变量表：[this, o]
+    操作数栈：[o]`"]
+    n1["`[1] _ifnull 6_
+    局部变量表：[this, o]
+    操作数栈：[]`"]
+    cond{"o == null ?"}
+    n4["`[4] _aload_1_
+    局部变量表：[this, o]
+    操作数栈：[o]`"]
+    n5["`[5] _areturn_
+    返回 o`"]
+    n6["`[6] _aload_1_
+    局部变量表：[this, o]
+    操作数栈：[o]`"]
+    n7["`[7] _areturn_
+    返回 o`"]
+    stop((stop))
+
+    start --> n0 --> n1 --> cond
+    cond -->|"No"| n4
+    cond -->|"Yes"| n6
+    n4 --> n5 --> stop
+    n6 --> n7 --> stop
