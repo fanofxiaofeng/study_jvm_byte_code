@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arrays — newarray, anewarray, multianewarray</title>
+<style>
+  :root {
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #f4b400;
+    --amber-soft: #fff8e1;
+    --green: #2e7d32;
+    --ink: #1f2328;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
+  .app { max-width: 1320px; margin: 0 auto; padding: 28px 22px 40px; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 14px; }
+  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 16px 0 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .seg { display: flex; background: #eef2f7; border-radius: 10px; padding: 3px; flex-wrap: wrap; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+  .seg button.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgba(16,24,40,.10); }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
+  .btn:hover { border-color: #c9d2df; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #0d4fa0; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5; }
+  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
+  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .code { padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
+  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .line.active .ln { color: var(--blue); }
+  .insns { padding: 6px 0; }
+  .insn { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline; }
+  .insn .off { color: #98a2b3; text-align: right; }
+  .insn .mn { color: var(--ink); }
+  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; }
+  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .insn.active .mn { color: var(--blue); font-weight: 700; }
+  .bytes { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .brow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; }
+  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
+  .brow .chip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); background: #fafbfc; color: var(--ink); }
+  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
+  .brow .chip.operand { background: var(--amber-soft); border-color: #f1d27a; color: #6b4e00; }
+  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
+  .brow .tex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
+  .cp { padding: 7px 0; }
+  .cp-row { display: grid; grid-template-columns: 34px 84px minmax(0, 1fr); gap: 8px; padding: 5px 14px; font-family: var(--mono); font-size: 11px; }
+  .cp-row .idx { color: #98a2b3; text-align: right; }
+  .cp-row .tag { color: var(--blue); }
+  .cp-row .val { color: var(--ink); overflow-wrap: anywhere; }
+  .cp-row.active { background: var(--amber-soft); box-shadow: inset 3px 0 0 var(--amber); }
+  .cp-note { padding: 8px 14px 10px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .heap { padding: 12px 14px 14px; }
+  .array-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .array-head b { color: var(--ink); font-weight: 700; }
+  .array-window { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
+  .ellipsis { font-family: var(--mono); font-size: 12px; color: #a0a8b5; padding: 0 2px 6px; }
+  .arr-cell { width: 44px; border: 1px solid var(--line); border-radius: 7px; background: #fbfcfe; text-align: center; padding: 3px 2px 4px; }
+  .arr-cell .ai { display: block; font-family: var(--mono); font-size: 9px; color: #98a2b3; }
+  .arr-cell .av { display: block; font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .arr-cell.write { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 0 3px #d7e5fb; }
+  .arr-cell.write .ai, .arr-cell.write .av { color: #fff; }
+  .arr-cell.read { background: #fffdf3; border-color: var(--amber); box-shadow: 0 0 0 3px #fff1c7; }
+  .arr-cell.read .ai { color: #8a6d1a; }
+  .object-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: #fbfcfe; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .object-card b { color: var(--ink); }
+  .grid-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .grid-row { display: flex; align-items: center; gap: 4px; }
+  .row-label { width: 22px; text-align: right; font-family: var(--mono); font-size: 9px; color: #98a2b3; }
+  .grid-cell { width: 46px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+  .grid-note { margin-top: 7px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .no-array { padding: 8px 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .frame { padding: 12px 14px 14px; }
+  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .state { font-family: var(--mono); font-size: 10.5px; }
+  .state.running { color: var(--blue); }
+  .state.returned { color: var(--green); }
+  .frame-body { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-col { min-width: 0; }
+  .stack-col { min-width: 120px; }
+  .sublabel { font-size: 10px; color: var(--muted); margin: 8px 0 5px; letter-spacing: .02em; }
+  .locals { display: flex; flex-wrap: wrap; gap: 8px; }
+  .local { min-width: 104px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; padding: 6px 9px; }
+  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
+  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
+  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 110px; }
+  .unitrow { display: flex; align-items: center; gap: 7px; }
+  .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
+  .cell { width: 62px; height: 25px; border-radius: 6px; border: 1px solid var(--line); background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; }
+  .cell.filled { background: var(--blue-soft); border-color: #b9cdf1; }
+  .cell.int { background: #eef6ff; }
+  .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .description .k { color: var(--blue); font-weight: 700; }
+  .description .done { color: var(--green); font-weight: 700; }
+  @media (max-width: 980px) {
+    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+    .col { display: contents; }
+    .card[data-order="1"] { order: 1; }
+    .card[data-order="2"] { order: 2; }
+    .card[data-order="3"] { order: 3; }
+    .card[data-order="4"] { order: 4; }
+    .card[data-order="5"] { order: 5; }
+    .card[data-order="6"] { order: 6; }
+    .app { padding: 20px 14px 32px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 560px) {
+    .progress { width: 100%; }
+    .spacer { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">JVMS 3.9 · ARRAYS</div>
+    <h1>arrays, step by step</h1>
+    <p class="lead">
+      Three allocation instructions: <code>newarray</code> for primitives, <code>anewarray</code> for references,
+      <code>multianewarray</code> for multiple dimensions. Watch the stack, locals, and heap array change.
+    </p>
+  </header>
+
+  <section class="controls" aria-label="controls">
+    <div class="seg" role="tablist" aria-label="method">
+      <button data-method="createBuffer" class="active" role="tab" aria-selected="true">createBuffer</button>
+      <button data-method="createThreadArray" role="tab" aria-selected="false">createThreadArray</button>
+      <button data-method="create3DArray" role="tab" aria-selected="false">create3DArray</button>
+    </div>
+    <div class="spacer"></div>
+    <button id="step" class="btn primary">Step ▶</button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span id="progress" class="progress">step 0 / 16</span>
+  </section>
+
+  <section id="description" class="description" aria-live="polite"></section>
+
+  <main class="grid">
+    <div class="col">
+      <section class="card" data-order="1">
+        <div class="card-head"><h2>source</h2><span class="hint">javac -g</span></div>
+        <div id="source" class="code"></div>
+      </section>
+      <section class="card" data-order="2">
+        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -v</span></div>
+        <div id="insns" class="insns"></div>
+      </section>
+      <section class="card" data-order="6">
+        <div class="card-head"><h2>constant pool</h2><span class="hint">#7 – #11</span></div>
+        <div id="cp" class="cp"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" data-order="3">
+        <div class="card-head"><h2>heap</h2><span class="hint">arrays</span></div>
+        <div id="heap" class="heap"></div>
+      </section>
+      <section class="card" data-order="4">
+        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
+        <div id="frame" class="frame"></div>
+      </section>
+      <section class="card" data-order="5">
+        <div class="card-head"><h2>bytes</h2><span class="hint">bytes (hex)</span></div>
+        <div id="bytes" class="bytes"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+const sv = (text, kind, fresh = false) => ({ text, kind, fresh });
+const sl = (name, type, value) => ({ name, type, value });
+
+function snap(active, stack, locals, heap, desc, line, returned = false) {
+  return { active, stack, locals, heap, desc, line, returned };
+}
+
+/* ---------------- createBuffer ---------------- */
+
+function createBufferMode() {
+  const insns = [
+    { off: 0, text: "bipush 100", detail: "push 100", bytes: ["10", "64"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "istore_2", detail: "bufsz = 100", bytes: ["3d"], roles: ["opcode"], cp: null },
+    { off: 3, text: "bipush 12", detail: "push 12", bytes: ["10", "0c"], roles: ["opcode", "operand"], cp: null },
+    { off: 5, text: "istore_3", detail: "value = 12", bytes: ["3e"], roles: ["opcode"], cp: null },
+    { off: 6, text: "iload_2", detail: "push bufsz", bytes: ["1c"], roles: ["opcode"], cp: null },
+    { off: 7, text: "newarray int", detail: "atype 10 = int", bytes: ["bc", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 9, text: "astore_1", detail: "buffer = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 10, text: "aload_1", detail: "push buffer", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 11, text: "bipush 10", detail: "push index 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 13, text: "iload_3", detail: "push value", bytes: ["1d"], roles: ["opcode"], cp: null },
+    { off: 14, text: "iastore", detail: "buffer[10] = 12", bytes: ["4f"], roles: ["opcode"], cp: null },
+    { off: 15, text: "aload_1", detail: "push buffer", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 16, text: "bipush 11", detail: "push index 11", bytes: ["10", "0b"], roles: ["opcode", "operand"], cp: null },
+    { off: 18, text: "iaload", detail: "push buffer[11]", bytes: ["2e"], roles: ["opcode"], cp: null },
+    { off: 19, text: "istore_3", detail: "value = 0", bytes: ["3e"], roles: ["opcode"], cp: null },
+    { off: 20, text: "return", detail: "pop frame", bytes: ["b1"], roles: ["opcode"], cp: null }
+  ];
+
+  const L = (buffer, bufsz, value) => [
+    sl("this", "ref", "ref"),
+    sl("buffer", "ref", buffer),
+    sl("bufsz", "int", bufsz),
+    sl("value", "int", value)
+  ];
+  const none = { kind: "none" };
+  const arr = (write, read) => ({ kind: "buffer", length: 100, write, read });
+
+  return {
+    label: "createBuffer",
+    title: "ArraysDemo.createBuffer()",
+    source: [
+      "void createBuffer() {",
+      "    int buffer[];",
+      "    int bufsz = 100;",
+      "    int value = 12;",
+      "    buffer = new int[bufsz];",
+      "    buffer[10] = value;",
+      "    value = buffer[11];",
+      "}"
+    ],
+    maxDepth: 3,
+    insns,
+    cp: [],
+    cpNote: "newarray int takes atype 10 in the instruction; no constant-pool access.",
+    snaps: [
+      snap(-1, [], L("—", "—", "—"), none, "Frame pushed: this in slot 0; buffer, bufsz, value are not assigned yet.", 1),
+      snap(0, [sv("100", "int", true)], L("—", "—", "—"), none, "bipush 100: push the array length.", 3),
+      snap(1, [], L("—", "100", "—"), none, "istore_2: store 100 into bufsz (slot 2).", 3),
+      snap(2, [sv("12", "int", true)], L("—", "100", "—"), none, "bipush 12: push the value to store.", 4),
+      snap(3, [], L("—", "100", "12"), none, "istore_3: store 12 into value (slot 3).", 4),
+      snap(4, [sv("100", "int", true)], L("—", "100", "12"), none, "iload_2: push bufsz (100).", 5),
+      snap(5, [sv("ref", "ref", true)], L("—", "100", "12"), { kind: "buffer", length: 100, write: null, read: null }, "newarray int: pop 100, allocate int[100] (atype 10), push the array ref.", 5),
+      snap(6, [], L("ref", "100", "12"), { kind: "buffer", length: 100, write: null, read: null }, "astore_1: store the array ref into buffer (slot 1).", 5),
+      snap(7, [sv("ref", "ref", true)], L("ref", "100", "12"), { kind: "buffer", length: 100, write: null, read: null }, "aload_1: push buffer.", 6),
+      snap(8, [sv("ref", "ref"), sv("10", "int", true)], L("ref", "100", "12"), { kind: "buffer", length: 100, write: null, read: null }, "bipush 10: push the index 10.", 6),
+      snap(9, [sv("ref", "ref"), sv("10", "int"), sv("12", "int", true)], L("ref", "100", "12"), { kind: "buffer", length: 100, write: null, read: null }, "iload_3: push value (12).", 6),
+      snap(10, [], L("ref", "100", "12"), arr(10, null), "iastore: pop arrayref, index, value; write 12 at buffer[10].", 6),
+      snap(11, [sv("ref", "ref", true)], L("ref", "100", "12"), arr(10, null), "aload_1: push buffer.", 7),
+      snap(12, [sv("ref", "ref"), sv("11", "int", true)], L("ref", "100", "12"), arr(10, null), "bipush 11: push the index 11.", 7),
+      snap(13, [sv("0", "int", true)], L("ref", "100", "12"), arr(10, 11), "iaload: pop arrayref and index; push buffer[11] (0).", 7),
+      snap(14, [], L("ref", "100", "0"), arr(10, 11), "istore_3: store 0 into value (slot 3).", 7),
+      snap(15, [], L("ref", "100", "0"), arr(10, 11), "return: frame popped; buffer[10] = 12, buffer[11] = 0.", 8, true)
+    ]
+  };
+}
+
+/* ---------------- createThreadArray ---------------- */
+
+function createThreadArrayMode() {
+  const insns = [
+    { off: 0, text: "bipush 10", detail: "push 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "istore_2", detail: "count = 10", bytes: ["3d"], roles: ["opcode"], cp: null },
+    { off: 3, text: "iload_2", detail: "push count", bytes: ["1c"], roles: ["opcode"], cp: null },
+    { off: 4, text: "anewarray #7", detail: "Thread[10]", bytes: ["bd", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+    { off: 7, text: "astore_1", detail: "threads = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 8, text: "aload_1", detail: "push threads", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 9, text: "iconst_0", detail: "push index 0", bytes: ["03"], roles: ["opcode"], cp: null },
+    { off: 10, text: "new #7", detail: "Thread@2", bytes: ["bb", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+    { off: 13, text: "dup", detail: "copy ref", bytes: ["59"], roles: ["opcode"], cp: null },
+    { off: 14, text: "invokespecial #9", detail: "Thread.<init>", bytes: ["b7", "00", "09"], roles: ["opcode", "hi", "lo"], cp: 9 },
+    { off: 17, text: "aastore", detail: "threads[0] = Thread@2", bytes: ["53"], roles: ["opcode"], cp: null },
+    { off: 18, text: "return", detail: "pop frame", bytes: ["b1"], roles: ["opcode"], cp: null }
+  ];
+
+  const L = (threads, count) => [
+    sl("this", "ref", "ref"),
+    sl("threads", "ref", threads),
+    sl("count", "int", count)
+  ];
+  const none = { kind: "none" };
+  const arr = (elements, write, thread, init = false) => ({ kind: "threads", length: 10, elements, write, thread, init });
+  const empty = Array(10).fill(null);
+
+  return {
+    label: "createThreadArray",
+    title: "ArraysDemo.createThreadArray()",
+    source: [
+      "void createThreadArray() {",
+      "    Thread threads[];",
+      "    int count = 10;",
+      "    threads = new Thread[count];",
+      "    threads[0] = new Thread();",
+      "}"
+    ],
+    maxDepth: 4,
+    insns,
+    cp: [
+      { index: 7, tag: "Class", value: "#8 → java/lang/Thread" },
+      { index: 8, tag: "Utf8", value: "java/lang/Thread" },
+      { index: 9, tag: "Methodref", value: "#7.#3 → Thread.<init>:()V" }
+    ],
+    cpNote: "",
+    snaps: [
+      snap(-1, [], L("—", "—"), none, "Frame pushed: this in slot 0; threads and count are not assigned yet.", 1),
+      snap(0, [sv("10", "int", true)], L("—", "—"), none, "bipush 10: push the array length.", 3),
+      snap(1, [], L("—", "10"), none, "istore_2: store 10 into count (slot 2).", 3),
+      snap(2, [sv("10", "int", true)], L("—", "10"), none, "iload_2: push count (10).", 4),
+      snap(3, [sv("ref", "ref", true)], L("—", "10"), arr(empty, null, false), "anewarray Thread: pop 10, allocate Thread[10] with null elements, push the array ref.", 4),
+      snap(4, [], L("ref", "10"), arr(empty, null, false), "astore_1: store the array ref into threads (slot 1).", 4),
+      snap(5, [sv("ref", "ref", true)], L("ref", "10"), arr(empty, null, false), "aload_1: push threads.", 5),
+      snap(6, [sv("ref", "ref"), sv("0", "int", true)], L("ref", "10"), arr(empty, null, false), "iconst_0: push the index 0.", 5),
+      snap(7, [sv("ref", "ref"), sv("0", "int"), sv("Thread@2", "ref", true)], L("ref", "10"), arr(empty, null, true, false), "new Thread: allocate Thread@2, push its ref.", 5),
+      snap(8, [sv("ref", "ref"), sv("0", "int"), sv("Thread@2", "ref"), sv("Thread@2", "ref", true)], L("ref", "10"), arr(empty, null, true, false), "dup: duplicate the ref for the constructor call.", 5),
+      snap(9, [sv("ref", "ref"), sv("0", "int"), sv("Thread@2", "ref", true)], L("ref", "10"), arr(empty, null, true, true), "invokespecial Thread.<init>: consume one ref as this.", 5),
+      snap(10, [], L("ref", "10"), arr(["Thread@2", ...empty.slice(1)], 0, true, true), "aastore: pop arrayref, index 0, and the Thread ref; store it at threads[0].", 5),
+      snap(11, [], L("ref", "10"), arr(["Thread@2", ...empty.slice(1)], 0, true, true), "return: frame popped; threads[0] points to Thread@2.", 6, true)
+    ]
+  };
+}
+
+/* ---------------- create3DArray ---------------- */
+
+function create3DArrayMode() {
+  const insns = [
+    { off: 0, text: "bipush 10", detail: "dim 1 = 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "iconst_5", detail: "dim 2 = 5", bytes: ["08"], roles: ["opcode"], cp: null },
+    { off: 3, text: "multianewarray #10, 2", detail: "class [[[I", bytes: ["c5", "00", "0a", "02"], roles: ["opcode", "hi", "lo", "operand"], cp: 10 },
+    { off: 7, text: "astore_1", detail: "grid = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 8, text: "aload_1", detail: "push grid", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 9, text: "areturn", detail: "return ref", bytes: ["b0"], roles: ["opcode"], cp: null }
+  ];
+
+  const L0 = [sl("this", "ref", "ref"), sl("grid", "ref", "—")];
+  const L1 = [sl("this", "ref", "ref"), sl("grid", "ref", "ref")];
+
+  return {
+    label: "create3DArray",
+    title: "ArraysDemo.create3DArray()",
+    source: [
+      "int[][][] create3DArray() {",
+      "    int grid[][][];",
+      "    grid = new int[10][5][];",
+      "    return grid;",
+      "}"
+    ],
+    maxDepth: 2,
+    insns,
+    cp: [
+      { index: 10, tag: "Class", value: "#11 → \"[[[I\"" },
+      { index: 11, tag: "Utf8", value: "[[[I" }
+    ],
+    cpNote: "",
+    snaps: [
+      snap(-1, [], L0, { kind: "none" }, "Frame pushed: this in slot 0; grid is not assigned yet.", 1),
+      snap(0, [sv("10", "int", true)], L0, { kind: "none" }, "bipush 10: push the first dimension.", 3),
+      snap(1, [sv("10", "int"), sv("5", "int", true)], L0, { kind: "none" }, "iconst_5: push the second dimension.", 3),
+      snap(2, [sv("ref", "ref", true)], L0, { kind: "grid", dims: [10, 5] }, "multianewarray [[[I, dim 2: pop both counts; allocate int[10][5][]; the third dimension is null.", 3),
+      snap(3, [], L1, { kind: "grid", dims: [10, 5] }, "astore_1: store the array ref into grid (slot 1).", 3),
+      snap(4, [sv("ref", "ref", true)], L1, { kind: "grid", dims: [10, 5] }, "aload_1: push grid.", 4),
+      snap(5, [], L1, { kind: "grid", dims: [10, 5] }, "areturn: return the array ref; frame popped.", 4, true)
+    ]
+  };
+}
+
+const BUILDERS = {
+  createBuffer: createBufferMode,
+  createThreadArray: createThreadArrayMode,
+  create3DArray: create3DArrayMode
+};
+
+const state = { method: "createBuffer", step: 0, timer: null };
+let model = BUILDERS[state.method]();
+
+const $ = (id) => document.getElementById(id);
+const stepBtn = $("step");
+const runBtn = $("run");
+const resetBtn = $("reset");
+const progress = $("progress");
+const description = $("description");
+const frameState = $("frame-state");
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function lastStep() { return model.snaps.length - 1; }
+
+function render() {
+  model = BUILDERS[state.method]();
+  const s = model.snaps[state.step];
+
+  document.querySelectorAll(".seg button").forEach((b) => {
+    const on = b.dataset.method === state.method;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+
+  renderSource(s);
+  renderInsns(s);
+  renderBytes(s);
+  renderCp(s);
+  renderHeap(s);
+  renderFrame(s);
+
+  progress.textContent = `step ${state.step} / ${lastStep()}`;
+  description.innerHTML = s.returned
+    ? `<span class="done">done</span> · ${esc(s.desc)}`
+    : `<span class="k">${esc(model.label)}</span> · ${esc(s.desc)}`;
+
+  const ended = state.step >= lastStep();
+  const running = state.timer !== null;
+  stepBtn.disabled = ended || running;
+  runBtn.disabled = ended || running;
+  resetBtn.disabled = false;
+}
+
+function renderSource(s) {
+  $("source").innerHTML = model.source.map((text, i) => {
+    const on = i + 1 === s.line;
+    return `<div class="line${on ? " active" : ""}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
+  }).join("");
+}
+
+function renderInsns(s) {
+  $("insns").innerHTML = model.insns.map((ins, i) => {
+    const on = i === s.active;
+    return `<div class="insn${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span class="mn">${esc(ins.text)}</span>
+      <span class="detail">${esc(ins.detail)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderBytes(s) {
+  $("bytes").innerHTML = model.insns.map((ins, i) => {
+    const on = i === s.active;
+    const chips = ins.bytes.map((b, k) => {
+      const role = ins.roles[k] === "opcode" ? "opcode" : "operand";
+      return `<span class="chip ${role}">${b}</span>`;
+    }).join("");
+    return `<div class="brow${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span>${chips}</span>
+      <span class="tex">${esc(ins.text)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderCp(s) {
+  const active = s.active >= 0 ? model.insns[s.active].cp : null;
+  if (!model.cp.length) {
+    $("cp").innerHTML = `<div class="cp-note">${esc(model.cpNote)}</div>`;
+    return;
+  }
+  $("cp").innerHTML = model.cp.map((row) => {
+    const on = row.index === active;
+    return `<div class="cp-row${on ? " active" : ""}">
+      <span class="idx">#${row.index}</span>
+      <span class="tag">${esc(row.tag)}</span>
+      <span class="val">${esc(row.value)}</span>
+    </div>`;
+  }).join("") + (model.cpNote ? `<div class="cp-note">${esc(model.cpNote)}</div>` : "");
+}
+
+function renderHeap(s) {
+  const h = s.heap;
+  if (h.kind === "none") {
+    $("heap").innerHTML = `<div class="no-array">no array yet</div>`;
+    return;
+  }
+
+  if (h.kind === "buffer") {
+    const cells = [];
+    for (let i = 8; i <= 12; i++) {
+      const val = i === 10 && h.write === 10 ? 12 : 0;
+      const cls = i === h.write ? " write" : i === h.read ? " read" : "";
+      cells.push(`<div class="arr-cell${cls}"><span class="ai">${i}</span><span class="av">${val}</span></div>`);
+    }
+    $("heap").innerHTML = `
+      <div class="array-head"><b>int[100]@1</b><span>length 100</span></div>
+      <div class="array-window"><span class="ellipsis">…</span>${cells.join("")}<span class="ellipsis">…</span></div>
+    `;
+    return;
+  }
+
+  if (h.kind === "threads") {
+    const cells = h.elements.map((el, i) => {
+      const cls = i === h.write ? " write" : "";
+      const v = el ? "ref" : "null";
+      return `<div class="arr-cell${cls}"><span class="ai">${i}</span><span class="av">${v}</span></div>`;
+    }).join("");
+    const thread = h.thread
+      ? `<div class="object-card">object · <b>Thread@2</b>${h.init ? " · &lt;init&gt; called" : ""}</div>`
+      : "";
+    $("heap").innerHTML = `
+      <div class="array-head"><b>Thread[10]@1</b><span>length 10</span></div>
+      <div class="array-window">${cells}</div>
+      ${thread}
+    `;
+    return;
+  }
+
+  if (h.kind === "grid") {
+    const rows = [];
+    for (let r = 0; r < h.dims[0]; r++) {
+      const cells = [];
+      for (let c = 0; c < h.dims[1]; c++) {
+        cells.push(`<div class="grid-cell">null</div>`);
+      }
+      rows.push(`<div class="grid-row"><span class="row-label">${r}</span>${cells.join("")}</div>`);
+    }
+    $("heap").innerHTML = `
+      <div class="array-head"><b>int[10][5][]@1</b><span>10 × 5 · third dim null</span></div>
+      <div class="grid-wrap">${rows.join("")}</div>
+      <div class="grid-note">multianewarray dim 2: only the first two dimensions are allocated; every int[5] has a null third dimension.</div>
+    `;
+  }
+}
+
+function renderFrame(s) {
+  const stateText = s.returned ? "returned" : "running";
+  frameState.textContent = stateText;
+  frameState.className = `hint ${stateText}`;
+
+  const locals = s.locals.map((l, i) => `<div class="local">
+    <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
+    <div class="lval">${esc(l.value)}</div>
+    <div class="lslot">slot ${i}</div>
+  </div>`).join("");
+
+  const cells = [];
+  for (let u = 0; u < model.maxDepth; u++) {
+    const val = s.stack[u];
+    if (val) {
+      cells.push(`<div class="unitrow">
+        <span class="unitlabel">unit ${u}</span>
+        <div class="cell filled ${val.kind === "int" ? "int" : ""}${val.fresh ? " fresh" : ""}">${esc(val.text)}</div>
+      </div>`);
+    } else {
+      cells.push(`<div class="unitrow">
+        <span class="unitlabel">unit ${u}</span>
+        <div class="cell"></div>
+      </div>`);
+    }
+  }
+
+  $("frame").innerHTML = `
+    <div class="frame-head">
+      <span class="mname">${esc(model.title)}</span>
+      <span class="state ${s.returned ? "returned" : "running"}">${stateText}</span>
+    </div>
+    <div class="frame-body">
+      <div class="frame-col">
+        <div class="sublabel">local variable table</div>
+        <div class="locals">${locals}</div>
+      </div>
+      <div class="frame-col stack-col">
+        <div class="sublabel">operand stack</div>
+        <div class="stack">${cells.join("")}</div>
+        <div class="depth">depth ${s.stack.length} / ${model.maxDepth}</div>
+      </div>
+    </div>
+  `;
+}
+
+function step() {
+  if (state.step >= lastStep()) return;
+  state.step += 1;
+  render();
+  if (state.step >= lastStep()) stop();
+}
+
+function run() {
+  if (state.timer !== null || state.step >= lastStep()) return;
+  state.timer = setInterval(() => {
+    if (state.step >= lastStep()) { stop(); return; }
+    state.step += 1;
+    render();
+    if (state.step >= lastStep()) stop();
+  }, 800);
+  render();
+}
+
+function stop() {
+  if (state.timer !== null) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+  render();
+}
+
+function reset() {
+  stop();
+  state.step = 0;
+  render();
+}
+
+function switchMethod(method) {
+  stop();
+  state.method = method;
+  state.step = 0;
+  render();
+}
+
+document.querySelectorAll(".seg button").forEach((b) => {
+  b.addEventListener("click", () => switchMethod(b.dataset.method));
+});
+stepBtn.addEventListener("click", step);
+runBtn.addEventListener("click", run);
+resetBtn.addEventListener("click", reset);
+
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
+  else if (e.key === "r" || e.key === "R") reset();
+  else if (e.key === "1") switchMethod("createBuffer");
+  else if (e.key === "2") switchMethod("createThreadArray");
+  else if (e.key === "3") switchMethod("create3DArray");
+});
+
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const m = q.get("method");
+  if (m && BUILDERS[m]) state.method = m;
+  model = BUILDERS[state.method]();
+  const st = Number.parseInt(q.get("step") || "", 10);
+  if (Number.isFinite(st)) state.step = Math.max(0, Math.min(st, model.snaps.length - 1));
+  render();
+}
+
+initFromQuery();
+</script>
+</body>
+</html>
