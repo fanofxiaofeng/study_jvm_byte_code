@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>putfield / getfield — step by step</title>
+<style>
+  :root {
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #f4b400;
+    --amber-soft: #fff8e1;
+    --green: #2e7d32;
+    --ink: #1f2328;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.55;
+  }
+  .app { max-width: 1320px; margin: 0 auto; padding: 28px 22px 40px; }
+  header { margin-bottom: 18px; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .16em;
+    color: var(--blue);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 14px; }
+  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px 12px; margin: 16px 0 18px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  .seg { display: flex; background: #eef2f7; border-radius: 10px; padding: 3px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    font-family: var(--mono); font-size: 12.5px; padding: 6px 12px;
+    border-radius: 8px; cursor: pointer;
+  }
+  .seg button.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgba(16,24,40,.10); }
+  .field { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .setit-controls { display: flex; align-items: center; gap: 10px; }
+  .setit-controls[hidden] { display: none; }
+  .field input {
+    width: 86px; border: 1px solid var(--line); border-radius: 8px;
+    padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink);
+    background: #fff;
+  }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer;
+    font-family: var(--mono);
+  }
+  .btn:hover { border-color: #c9d2df; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #0d4fa0; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04); overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5;
+  }
+  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
+  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .code { padding: 10px 0 10px; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
+  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .line.active .ln { color: var(--blue); }
+  .insns { padding: 6px 0; }
+  .insn {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px;
+    padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline;
+  }
+  .insn .off { color: #98a2b3; text-align: right; }
+  .insn .mn { color: var(--ink); }
+  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; }
+  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .insn.active .mn { color: var(--blue); font-weight: 700; }
+  .bytes { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .brow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; }
+  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
+  .brow .chip {
+    font-family: var(--mono); font-size: 11px; line-height: 1;
+    padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line);
+    background: #fafbfc; color: var(--ink);
+  }
+  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
+  .brow .chip.operand { background: var(--amber-soft); border-color: #f1d27a; color: #6b4e00; }
+  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
+  .brow .tex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
+  .cp { padding: 7px 0; }
+  .cp-row {
+    display: grid; grid-template-columns: 34px 84px minmax(0, 1fr); gap: 8px;
+    padding: 5px 14px; font-family: var(--mono); font-size: 11px;
+  }
+  .cp-row .idx { color: #98a2b3; text-align: right; }
+  .cp-row .tag { color: var(--blue); }
+  .cp-row .val { color: var(--ink); overflow-wrap: anywhere; }
+  .cp-row.gap { color: var(--muted); display: block; font-style: italic; font-size: 10.5px; padding: 4px 14px; }
+  .cp-row.active { background: var(--amber-soft); box-shadow: inset 3px 0 0 var(--amber); }
+  .heap { padding: 14px; }
+  .object { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; background: #fbfcfe; }
+  .obj-head { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+  .obj-head b { color: var(--ink); font-weight: 700; }
+  .fieldcell {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 150px; padding: 9px 12px; border-radius: 9px;
+    border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); transition: background .15s, border-color .15s, box-shadow .15s;
+  }
+  .fieldcell .fname { color: var(--muted); font-size: 11px; }
+  .fieldcell .fval { font-size: 16px; font-weight: 700; color: var(--ink); }
+  .fieldcell.write { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 0 3px #d7e5fb; }
+  .fieldcell.write .fname, .fieldcell.write .fval { color: #fff; }
+  .fieldcell.read { background: #fffdf3; border-color: var(--amber); box-shadow: 0 0 0 3px #fff1c7; }
+  .frame { padding: 12px 14px 14px; }
+  .frame-body { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-col { min-width: 0; }
+  .stack-col { min-width: 120px; }
+  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .state { font-family: var(--mono); font-size: 10.5px; }
+  .state.running { color: var(--blue); }
+  .state.returned { color: var(--green); }
+  .sublabel { font-size: 10px; color: var(--muted); margin: 8px 0 5px; letter-spacing: .02em; }
+  .locals { display: flex; flex-wrap: wrap; gap: 8px; }
+  .local {
+    min-width: 118px; border: 1px solid var(--line); border-radius: 9px;
+    background: #fbfcfe; padding: 6px 9px;
+  }
+  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
+  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
+  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 110px; }
+  .unitrow { display: flex; align-items: center; gap: 7px; }
+  .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
+  .cell {
+    width: 62px; height: 25px; border-radius: 6px; border: 1px solid var(--line);
+    background: #fbfcfe; display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 11.5px;
+  }
+  .cell.filled { background: var(--blue-soft); border-color: #b9cdf1; }
+  .cell.int { background: #eef6ff; }
+  .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .description {
+    margin: 0 0 16px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 11px 14px; min-height: 48px;
+    font-family: var(--mono); font-size: 12px; color: #374151;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+  }
+  .description .k { color: var(--blue); font-weight: 700; }
+  .description .done { color: var(--green); font-weight: 700; }
+  @media (max-width: 980px) {
+    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+    .col { display: contents; }
+    .card[data-order="1"] { order: 1; }
+    .card[data-order="2"] { order: 2; }
+    .card[data-order="3"] { order: 3; }
+    .card[data-order="4"] { order: 4; }
+    .card[data-order="5"] { order: 5; }
+    .card[data-order="6"] { order: 6; }
+    .app { padding: 20px 14px 32px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 560px) {
+    .controls { gap: 8px; }
+    .progress { width: 100%; }
+    .spacer { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">JVMS 3.8 · FIELD ACCESS</div>
+    <h1>putfield / getfield, step by step</h1>
+    <p class="lead">
+      <code>setIt(int)</code> writes a field; <code>getIt()</code> reads one. Watch the operand stack,
+      local variable table, and the heap object change.
+    </p>
+  </header>
+
+  <section class="controls" aria-label="controls">
+    <div class="seg" role="tablist" aria-label="method">
+      <button id="tab-getIt" data-method="getIt" class="active" role="tab" aria-selected="true">getIt()</button>
+      <button id="tab-setIt" data-method="setIt" role="tab" aria-selected="false">setIt(int)</button>
+    </div>
+
+    <div id="setItControls" class="setit-controls" hidden>
+      <label class="field">value (setIt)
+        <input id="value" type="number" value="42" step="1" inputmode="numeric" aria-label="setIt value">
+      </label>
+      <button id="apply" class="btn">Apply</button>
+    </div>
+
+    <div class="spacer"></div>
+    <button id="step" class="btn primary">Step ▶</button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span id="progress" class="progress">step 0 / 3</span>
+  </section>
+
+  <section id="description" class="description" aria-live="polite"></section>
+
+  <main class="grid">
+    <div class="col">
+      <section class="card" data-order="1">
+        <div class="card-head"><h2>source</h2><span class="hint">javac -g</span></div>
+        <div id="source" class="code"></div>
+      </section>
+      <section class="card" data-order="2">
+        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -v</span></div>
+        <div id="insns" class="insns"></div>
+      </section>
+      <section class="card" data-order="6">
+        <div class="card-head"><h2>constant pool</h2><span class="hint">#7 – #12</span></div>
+        <div id="cp" class="cp"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" data-order="3">
+        <div class="card-head"><h2>heap</h2><span class="hint">Example@1</span></div>
+        <div id="heap" class="heap"></div>
+      </section>
+      <section class="card" data-order="4">
+        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
+        <div id="frame" class="frame"></div>
+      </section>
+      <section class="card" data-order="5">
+        <div class="card-head"><h2>bytes</h2><span class="hint">bytes (hex)</span></div>
+        <div id="bytes" class="bytes"></div>
+      </section>
+    </div>
+  </main>
+
+</div>
+
+<script>
+"use strict";
+
+const CP_ROWS = [
+  { gap: true, text: "#1 – #6  (Object construction, omitted)" },
+  { index: 7, tag: "Fieldref", value: "#8.#9  → Example.i:I" },
+  { index: 8, tag: "Class", value: "#10  → Example" },
+  { index: 9, tag: "NameAndType", value: "#11:#12  → i:I" },
+  { index: 10, tag: "Utf8", value: "Example" },
+  { index: 11, tag: "Utf8", value: "i" },
+  { index: 12, tag: "Utf8", value: "I" }
+];
+
+function sourceLines(lines) {
+  return lines.map((text, i) => ({ n: i + 1, text }));
+}
+
+function getItModel() {
+  const i = 42;
+  return {
+    label: "getIt()",
+    title: "Example.getIt()",
+    source: sourceLines(["int getIt() {", "    return i;", "}"]),
+    activeLine: 2,
+    maxDepth: 1,
+    locals: [{ name: "this", type: "ref", value: "ref" }],
+    insns: [
+      { off: 0, len: 1, text: "aload_0", detail: "push this (slot 0)", bytes: ["2a"], roles: ["opcode"], cp: null },
+      { off: 1, len: 3, text: "getfield #7", detail: "pop this; push i", bytes: ["b4", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+      { off: 4, len: 1, text: "ireturn", detail: "return 42", bytes: ["ac"], roles: ["opcode"], cp: null }
+    ],
+    snaps: [
+      { active: -1, stack: [], heap: i, heapMode: "", returned: false,
+        desc: "Frame pushed: this in slot 0; operand stack is empty." },
+      { active: 0, stack: [v("this", "ref", true)], heap: i, heapMode: "", returned: false,
+        desc: "aload_0: push this from slot 0." },
+      { active: 1, stack: [v("42", "int", true)], heap: i, heapMode: "read", returned: false,
+        desc: "getfield #7: pop this; push this.i = 42." },
+      { active: 2, stack: [], heap: i, heapMode: "read", returned: true,
+        desc: "ireturn: return 42 to the caller; frame ends." }
+    ]
+  };
+}
+
+function setItModel(value) {
+  const text = String(value);
+  return {
+    label: "setIt(int)",
+    title: "Example.setIt(int)",
+    source: sourceLines(["void setIt(int value) {", "    i = value;", "}"]),
+    activeLine: 2,
+    maxDepth: 2,
+    locals: [
+      { name: "this", type: "ref", value: "ref" },
+      { name: "value", type: "int", value: text }
+    ],
+    insns: [
+      { off: 0, len: 1, text: "aload_0", detail: "push this (slot 0)", bytes: ["2a"], roles: ["opcode"], cp: null },
+      { off: 1, len: 1, text: "iload_1", detail: "push value (slot 1)", bytes: ["1b"], roles: ["opcode"], cp: null },
+      { off: 2, len: 3, text: "putfield #7", detail: "pop this + value; write i", bytes: ["b5", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+      { off: 5, len: 1, text: "return", detail: "pop frame", bytes: ["b1"], roles: ["opcode"], cp: null }
+    ],
+    snaps: [
+      { active: -1, stack: [], heap: 0, heapMode: "", returned: false,
+        desc: "Frame pushed: this in slot 0, value in slot 1; heap field i is still 0." },
+      { active: 0, stack: [v("this", "ref", true)], heap: 0, heapMode: "", returned: false,
+        desc: "aload_0: push this." },
+      { active: 1, stack: [v("this", "ref", false), v(text, "int", true)], heap: 0, heapMode: "", returned: false,
+        desc: "iload_1: push value from slot 1; the stack is [this, value]." },
+      { active: 2, stack: [], heap: value, heapMode: "write", returned: false,
+        desc: "putfield #7: pop this and value; write value into this.i." },
+      { active: 3, stack: [], heap: value, heapMode: "write", returned: true,
+        desc: "return: pop the frame; the field write is complete." }
+    ]
+  };
+}
+
+function v(text, kind, fresh) {
+  return { text, kind, fresh };
+}
+
+function buildModel(method, value) {
+  return method === "getIt" ? getItModel() : setItModel(value);
+}
+
+const state = { method: "getIt", value: 42, step: 0, timer: null };
+let model = buildModel(state.method, state.value);
+
+const $ = (id) => document.getElementById(id);
+const valueInput = $("value");
+const applyBtn = $("apply");
+const stepBtn = $("step");
+const runBtn = $("run");
+const resetBtn = $("reset");
+const progress = $("progress");
+const description = $("description");
+const frameState = $("frame-state");
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function lastStep() { return model.snaps.length - 1; }
+
+function render() {
+  model = buildModel(state.method, state.value);
+  const snap = model.snaps[state.step];
+
+  document.querySelectorAll(".seg button").forEach((b) => {
+    const on = b.dataset.method === state.method;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+
+  $("setItControls").hidden = state.method !== "setIt";
+
+  renderSource(snap);
+  renderInsns(snap);
+  renderBytes(snap);
+  renderCp(snap);
+  renderHeap(snap);
+  renderFrame(snap);
+
+  progress.textContent = `step ${state.step} / ${lastStep()}`;
+  description.innerHTML = snap.returned
+    ? `<span class="done">done</span> · ${esc(snap.desc)}`
+    : `<span class="k">${esc(model.label)}</span> · ${esc(snap.desc)}`;
+
+  const ended = state.step >= lastStep();
+  const running = state.timer !== null;
+  stepBtn.disabled = ended || running;
+  runBtn.disabled = ended || running;
+  resetBtn.disabled = false;
+}
+
+function renderSource(snap) {
+  $("source").innerHTML = model.source.map((line) => {
+    const on = line.n === model.activeLine;
+    return `<div class="line${on ? " active" : ""}"><span class="ln">${line.n}</span><span>${esc(line.text)}</span></div>`;
+  }).join("");
+}
+
+function renderInsns(snap) {
+  $("insns").innerHTML = model.insns.map((ins, i) => {
+    const on = i === snap.active;
+    return `<div class="insn${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span class="mn">${esc(ins.text)}</span>
+      <span class="detail">${esc(ins.detail)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderBytes(snap) {
+  $("bytes").innerHTML = model.insns.map((ins, i) => {
+    const on = i === snap.active;
+    const chips = ins.bytes.map((b, k) => {
+      const role = ins.roles[k] === "opcode" ? "opcode" : "operand";
+      return `<span class="chip ${role}">${b}</span>`;
+    }).join("");
+    return `<div class="brow${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span>${chips}</span>
+      <span class="tex">${esc(ins.text)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderCp(snap) {
+  const active = snap.active >= 0 ? model.insns[snap.active].cp : null;
+  $("cp").innerHTML = CP_ROWS.map((row) => {
+    if (row.gap) return `<div class="cp-row gap">${esc(row.text)}</div>`;
+    const on = row.index === active;
+    return `<div class="cp-row${on ? " active" : ""}">
+      <span class="idx">#${row.index}</span>
+      <span class="tag">${row.tag}</span>
+      <span class="val">${esc(row.value)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderHeap(snap) {
+  const cls = snap.heapMode === "write" ? "write" : snap.heapMode === "read" ? "read" : "";
+  $("heap").innerHTML = `<div class="object">
+    <div class="obj-head">object · <b>Example@1</b></div>
+    <div class="fieldcell ${cls}">
+      <span class="fname">i</span>
+      <span class="fval">${snap.heap}</span>
+    </div>
+  </div>`;
+}
+
+function renderFrame(snap) {
+  const stateText = snap.returned ? "returned" : "running";
+  frameState.textContent = stateText;
+  frameState.className = `hint ${stateText}`;
+
+  const locals = model.locals.map((l, i) => `<div class="local">
+    <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
+    <div class="lval">${esc(l.value)}</div>
+    <div class="lslot">slot ${i}</div>
+  </div>`).join("");
+
+  const cells = [];
+  for (let u = 0; u < model.maxDepth; u++) {
+    const val = snap.stack[u];
+    if (val) {
+      cells.push(`<div class="unitrow">
+        <span class="unitlabel">unit ${u}</span>
+        <div class="cell filled ${val.kind === "int" ? "int" : ""}${val.fresh ? " fresh" : ""}">${esc(val.text)}</div>
+      </div>`);
+    } else {
+      cells.push(`<div class="unitrow">
+        <span class="unitlabel">unit ${u}</span>
+        <div class="cell"></div>
+      </div>`);
+    }
+  }
+
+  $("frame").innerHTML = `
+    <div class="frame-head">
+      <span class="mname">${esc(model.title)}</span>
+      <span class="state ${snap.returned ? "returned" : "running"}">${stateText}</span>
+    </div>
+    <div class="frame-body">
+      <div class="frame-col">
+        <div class="sublabel">local variable table</div>
+        <div class="locals">${locals}</div>
+      </div>
+      <div class="frame-col stack-col">
+        <div class="sublabel">operand stack</div>
+        <div class="stack">${cells.join("")}</div>
+        <div class="depth">depth ${snap.stack.length} / ${model.maxDepth}</div>
+      </div>
+    </div>
+  `;
+}
+
+function step() {
+  if (state.step >= lastStep()) return;
+  state.step += 1;
+  render();
+  if (state.step >= lastStep()) stop();
+}
+
+function run() {
+  if (state.timer !== null || state.step >= lastStep()) return;
+  state.timer = setInterval(() => {
+    if (state.step >= lastStep()) { stop(); return; }
+    state.step += 1;
+    render();
+    if (state.step >= lastStep()) stop();
+  }, 800);
+  render();
+}
+
+function stop() {
+  if (state.timer !== null) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+  render();
+}
+
+function reset() {
+  stop();
+  state.step = 0;
+  render();
+}
+
+function switchMethod(method) {
+  stop();
+  state.method = method;
+  state.step = 0;
+  render();
+}
+
+function applyValue() {
+  const n = Number.parseInt(valueInput.value, 10);
+  const safe = Number.isFinite(n) ? Math.max(-2147483648, Math.min(2147483647, n)) : 42;
+  state.value = safe;
+  valueInput.value = String(safe);
+  stop();
+  state.method = "setIt";
+  state.step = 0;
+  render();
+}
+
+document.querySelectorAll(".seg button").forEach((b) => {
+  b.addEventListener("click", () => switchMethod(b.dataset.method));
+});
+applyBtn.addEventListener("click", applyValue);
+valueInput.addEventListener("keydown", (e) => { if (e.key === "Enter") applyValue(); });
+stepBtn.addEventListener("click", step);
+runBtn.addEventListener("click", run);
+resetBtn.addEventListener("click", reset);
+
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
+  else if (e.key === "r" || e.key === "R") reset();
+  else if (e.key === "1") switchMethod("getIt");
+  else if (e.key === "2") switchMethod("setIt");
+});
+
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const m = q.get("method");
+  if (m === "getIt" || m === "setIt") state.method = m;
+  const val = Number.parseInt(q.get("value") || "", 10);
+  if (Number.isFinite(val)) {
+    state.value = Math.max(-2147483648, Math.min(2147483647, val));
+    valueInput.value = String(state.value);
+  }
+  model = buildModel(state.method, state.value);
+  const st = Number.parseInt(q.get("step") || "", 10);
+  if (Number.isFinite(st)) {
+    state.step = Math.max(0, Math.min(st, model.snaps.length - 1));
+  }
+  render();
+}
+
+initFromQuery();
+</script>
+</body>
+</html>
