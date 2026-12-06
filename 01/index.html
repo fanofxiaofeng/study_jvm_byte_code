@@ -88,6 +88,8 @@
   .cell.int { background: #eef6ff; }
   .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
   .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .frame-note { margin-top: 8px; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11px; color: #2e5b32; line-height: 1.6; }
+  .frame-note b { color: var(--green); }
   .result { margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
   .result b { color: var(--green); }
   .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
@@ -151,7 +153,7 @@
         <div id="frame" class="frame"></div>
       </section>
       <section class="card" data-order="4">
-        <div class="card-head"><h2>bytes</h2><span class="hint">1b 1c 60 ac</span></div>
+        <div class="card-head"><h2>bytes</h2><span class="hint">0x1b 0x1c 0x60 0xac</span></div>
         <div id="bytes" class="bytes"></div>
       </section>
     </div>
@@ -327,11 +329,12 @@ function renderInsns(s) {
   }).join("");
 }
 
-// Hex bytes for each instruction; the active instruction's row is tinted.
+// Hex bytes for each instruction (displayed with a 0x prefix); the active
+// instruction's row is tinted.
 function renderBytes(s) {
   $("bytes").innerHTML = model.insns.map((ins, i) => {
     const on = i === s.active;
-    const chips = ins.bytes.map((b) => `<span class="chip opcode">${b}</span>`).join("");
+    const chips = ins.bytes.map((b) => `<span class="chip opcode">0x${b}</span>`).join("");
     return `<div class="brow${on ? " active" : ""}">
       <span class="off">${ins.off}</span>
       <span>${chips}</span>
@@ -346,6 +349,23 @@ function renderFrame(s) {
   const stateText = s.returned ? "returned" : "running";
   frameState.textContent = stateText;
   frameState.className = `hint ${stateText}`;
+
+  // After ireturn the frame is gone; show a short note instead of stale
+  // locals/stack cells.
+  if (s.returned) {
+    const sum = (state.a + state.b) | 0;
+    $("frame").innerHTML = `
+      <div class="frame-head">
+        <span class="mname">${esc(model.title)}</span>
+        <span class="state returned">returned</span>
+      </div>
+      <div class="frame-note">
+        <b>Frame popped.</b> ireturn returned ${esc(String(sum))} to the caller;
+        this frame's local variable table and operand stack no longer exist.
+      </div>
+    `;
+    return;
+  }
 
   const locals = model.locals.map((l, i) => `<div class="local">
     <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
