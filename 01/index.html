@@ -161,11 +161,42 @@
 <script>
 "use strict";
 
+/*
+ * JVM frame demo — SimpleAdder.add(int a, int b)
+ * =================================================
+ * A dependency-free, single-page visualizer for the first article of the
+ * series. The UI is English; the companion article is Chinese.
+ *
+ * Data flow:
+ *   1. `state` stores the two inputs, the current step, and the Run timer.
+ *   2. `buildModel(a, b)` returns a fresh model for the current inputs:
+ *      source lines, 4 instructions, locals, and one snapshot per state
+ *      (initial frame + 4 instruction steps).
+ *   3. `render()` rebuilds the model and repaints the DOM from
+ *      `model.snaps[state.step]`.
+ *
+ * To modify the demo:
+ *   - edit `source`, `insns`, `locals`, `maxDepth` and `snaps` in buildModel();
+ *   - each snapshot's `stack` is ordered bottom -> top;
+ *   - `snap.active` is the index into `insns` (-1 = before the first
+ *     instruction); it must stay in sync with the instruction list;
+ *   - `renderSource()` highlights source line index 2 (the `return` line);
+ *     update it if the source array changes;
+ *   - `maxDepth` must be >= the longest stack in any snapshot.
+ */
+
+/* ---------- constants and mutable state ---------- */
+
+// Java int is 32-bit. Keep user input and iadd results in this range so the
+// demo matches the JVM instead of JavaScript's Number behavior.
 const INT_MIN = -2147483648;
 const INT_MAX = 2147483647;
 
 const state = { a: 1, b: 2, step: 0, timer: null };
+// `timer` is null when idle; otherwise it is the interval id for Run.
 let model = buildModel(state.a, state.b);
+
+/* ---------- DOM handles (ids must match the HTML above) ---------- */
 
 const $ = (id) => document.getElementById(id);
 const aInput = $("a");
@@ -178,6 +209,7 @@ const progress = $("progress");
 const description = $("description");
 const frameState = $("frame-state");
 
+// Clamp a user-entered value to a Java int; empty/invalid input uses fallback.
 function normalizeInt(value, fallback) {
   if (value === null || value === undefined || String(value).trim() === "") return fallback;
   const n = Number(value);
@@ -185,17 +217,30 @@ function normalizeInt(value, fallback) {
   return Math.max(INT_MIN, Math.min(INT_MAX, n));
 }
 
+// Escape text before putting it into an innerHTML template.
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// A value on the operand stack.
+//   text:  shown in the cell
+//   kind:  "int" colors the cell as an int (currently only styling)
+//   fresh: true for the value just pushed at this step
 function sv(text, kind, fresh = false) { return { text, kind, fresh }; }
 
+// One visual step.
+//   active:  index into model.insns, or -1 before the first instruction
+//   stack:   bottom -> top
+//   desc:    status line shown under the controls
+//   returned: true only after ireturn has popped the frame
 function snap(active, stack, desc, returned = false) {
   return { active, stack, desc, returned };
 }
 
+/* ---------- model construction ---------- */
+
 function buildModel(a, b) {
+  // `iadd` works on 32-bit ints: (a + b) | 0 reproduces Java's overflow.
   const sum = (a + b) | 0;
   const insns = [
     { off: 0, text: "iload_1", detail: "push a (slot 1)", bytes: ["1b"], cp: null },
@@ -214,6 +259,7 @@ function buildModel(a, b) {
       "    }",
       "}"
     ],
+    // The stack peaks at iload_2 (a and b are both on the stack).
     maxDepth: 2,
     locals: [
       { name: "this", type: "ref", value: "ref" },
@@ -221,6 +267,9 @@ function buildModel(a, b) {
       { name: "b", type: "int", value: String(b) }
     ],
     insns,
+    // One snapshot per state: frame pushed, iload_1, iload_2, iadd, ireturn.
+    // The snapshot with active = k shows the state after executing insns[k];
+    // the first entry (active = -1) is the state before any instruction.
     snaps: [
       snap(-1, [], "Frame pushed: this in slot 0, a and b in slots 1 and 2; operand stack is empty."),
       snap(0, [sv(String(a), "int", true)], "iload_1: push a from slot 1; depth 0 → 1."),
@@ -231,8 +280,12 @@ function buildModel(a, b) {
   };
 }
 
+/* ---------- rendering ---------- */
+
 function lastStep() { return model.snaps.length - 1; }
 
+// Rebuild the model on every render so Apply/Reset always paint from the
+// current a/b values. The model is tiny, so this is simpler than patching.
 function render() {
   model = buildModel(state.a, state.b);
   const s = model.snaps[state.step];
@@ -256,11 +309,13 @@ function render() {
 
 function renderSource(s) {
   $("source").innerHTML = model.source.map((text, i) => {
+    // Source line 3 (0-based index 2) is `return a + b;`.
     const on = s.active >= 0 && i === 2;
     return `<div class="line${on ? " active" : ""}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
   }).join("");
 }
 
+// Highlight the instruction that produced the current snapshot.
 function renderInsns(s) {
   $("insns").innerHTML = model.insns.map((ins, i) => {
     const on = i === s.active;
@@ -272,6 +327,7 @@ function renderInsns(s) {
   }).join("");
 }
 
+// Hex bytes for each instruction; the active instruction's row is tinted.
 function renderBytes(s) {
   $("bytes").innerHTML = model.insns.map((ins, i) => {
     const on = i === s.active;
@@ -284,6 +340,8 @@ function renderBytes(s) {
   }).join("");
 }
 
+// Locals are a fixed row of slot cards; the operand stack is drawn bottom-up
+// with `maxDepth` rows (empty rows are blank).
 function renderFrame(s) {
   const stateText = s.returned ? "returned" : "running";
   frameState.textContent = stateText;
@@ -311,6 +369,7 @@ function renderFrame(s) {
     }
   }
 
+  // The displayed return value must wrap the same way as iadd.
   const result = s.returned ? `<div class="result">return value: <b>${esc(String((state.a + state.b) | 0))}</b></div>` : "";
 
   $("frame").innerHTML = `
@@ -333,6 +392,9 @@ function renderFrame(s) {
   `;
 }
 
+/* ---------- controls ---------- */
+
+// Advance one step; stop the timer when the last snapshot is reached.
 function step() {
   if (state.timer !== null || state.step >= lastStep()) return;
   state.step += 1;
@@ -340,6 +402,7 @@ function step() {
   if (state.step >= lastStep()) stop();
 }
 
+// Auto-play one step every 800 ms until ireturn.
 function run() {
   if (state.timer !== null || state.step >= lastStep()) return;
   state.timer = setInterval(() => {
@@ -351,6 +414,7 @@ function run() {
   render();
 }
 
+// Clear the Run interval; safe to call when idle.
 function stop() {
   if (state.timer !== null) {
     clearInterval(state.timer);
@@ -359,12 +423,14 @@ function stop() {
   render();
 }
 
+// Go back to the "frame pushed" snapshot (step 0).
 function reset() {
   stop();
   state.step = 0;
   render();
 }
 
+// Apply the a/b inputs, clamp them to int, and restart at step 0.
 function apply() {
   state.a = normalizeInt(aInput.value, 1);
   state.b = normalizeInt(bInput.value, 2);
@@ -375,6 +441,7 @@ function apply() {
   render();
 }
 
+// Buttons blur after clicking so a later Space press does not re-trigger them.
 function bindButton(btn, handler) {
   btn.addEventListener("click", (e) => {
     handler();
@@ -389,6 +456,8 @@ bindButton(stepBtn, step);
 bindButton(runBtn, run);
 bindButton(resetBtn, reset);
 
+// Space / ArrowRight = step, R = reset. Ignore keys typed into form fields or
+// buttons so normal keyboard interaction keeps working.
 document.addEventListener("keydown", (e) => {
   const tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
@@ -396,6 +465,8 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "r" || e.key === "R") reset();
 });
 
+// Deep links: ?a=7&b=8&step=3
+// Invalid/missing values fall back to a=1, b=2, step=0; step is clamped.
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
   const a = q.get("a");
