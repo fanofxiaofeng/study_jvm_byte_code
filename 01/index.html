@@ -180,8 +180,8 @@
  * To modify the demo:
  *   - edit `source`, `insns`, `locals`, `maxDepth` and `snaps` in buildModel();
  *   - each snapshot's `stack` is ordered bottom -> top;
- *   - `snap.active` is the index into `insns` (-1 = before the first
- *     instruction); it must stay in sync with the instruction list;
+ *   - `snap.active` is the **next** instruction to execute (the highlighted
+ *     row); it is -1 after the last instruction;
  *   - `renderSource()` highlights source line index 2 (the `return` line);
  *     update it if the source array changes;
  *   - `maxDepth` must be >= the longest stack in any snapshot.
@@ -231,7 +231,7 @@ function esc(s) {
 function sv(text, kind, fresh = false) { return { text, kind, fresh }; }
 
 // One visual step.
-//   active:  index into model.insns, or -1 before the first instruction
+//   active:  index of the next instruction to execute, or -1 when done
 //   stack:   bottom -> top
 //   desc:    status line shown under the controls
 //   returned: true only after ireturn has popped the frame
@@ -269,15 +269,15 @@ function buildModel(a, b) {
       { name: "b", type: "int", value: String(b) }
     ],
     insns,
-    // One snapshot per state: frame pushed, iload_1, iload_2, iadd, ireturn.
-    // The snapshot with active = k shows the state after executing insns[k];
-    // the first entry (active = -1) is the state before any instruction.
+    // Each snapshot is the state *before* the highlighted instruction runs:
+    // step 0 waits for iload_1, step 1 waits for iload_2, ..., and the last
+    // snapshot (active = -1) is the state after ireturn.
     snaps: [
-      snap(-1, [], "Frame pushed: this in slot 0, a and b in slots 1 and 2; operand stack is empty."),
-      snap(0, [sv(String(a), "int", true)], "iload_1: push a from slot 1; depth 0 → 1."),
-      snap(1, [sv(String(a), "int"), sv(String(b), "int", true)], "iload_2: push b from slot 2; depth 1 → 2."),
-      snap(2, [sv(String(sum), "int", true)], "iadd: pop a and b, push a + b; depth 2 → 1."),
-      snap(3, [], `ireturn: return ${sum}; frame popped.`, true)
+      snap(0, [], "iload_1 — push a from slot 1; depth 0 → 1."),
+      snap(1, [sv(String(a), "int", true)], "iload_2 — push b from slot 2; depth 1 → 2."),
+      snap(2, [sv(String(a), "int"), sv(String(b), "int", true)], "iadd — pop a and b, push a + b; depth 2 → 1."),
+      snap(3, [sv(String(sum), "int", true)], "ireturn — return the sum to the caller; frame popped."),
+      snap(-1, [], `ireturn returned ${sum}; frame popped.`, true)
     ]
   };
 }
@@ -300,7 +300,7 @@ function render() {
   progress.textContent = `step ${state.step} / ${lastStep()}`;
   description.innerHTML = s.returned
     ? `<span class="done">done</span> · ${esc(s.desc)}`
-    : `<span class="k">add</span> · ${esc(s.desc)}`;
+    : `<span class="k">next</span> · ${esc(s.desc)}`;
 
   const ended = state.step >= lastStep();
   const running = state.timer !== null;
@@ -317,7 +317,7 @@ function renderSource(s) {
   }).join("");
 }
 
-// Highlight the instruction that produced the current snapshot.
+// Highlight the next instruction to execute.
 function renderInsns(s) {
   $("insns").innerHTML = model.insns.map((ins, i) => {
     const on = i === s.active;
@@ -414,7 +414,7 @@ function renderFrame(s) {
 
 /* ---------- controls ---------- */
 
-// Advance one step; stop the timer when the last snapshot is reached.
+// Execute the highlighted instruction (move to the next snapshot).
 function step() {
   if (state.timer !== null || state.step >= lastStep()) return;
   state.step += 1;
