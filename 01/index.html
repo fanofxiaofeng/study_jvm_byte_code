@@ -161,6 +161,9 @@
 <script>
 "use strict";
 
+const INT_MIN = -2147483648;
+const INT_MAX = 2147483647;
+
 const state = { a: 1, b: 2, step: 0, timer: null };
 let model = buildModel(state.a, state.b);
 
@@ -174,6 +177,13 @@ const resetBtn = $("reset");
 const progress = $("progress");
 const description = $("description");
 const frameState = $("frame-state");
+
+function normalizeInt(value, fallback) {
+  if (value === null || value === undefined || String(value).trim() === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return fallback;
+  return Math.max(INT_MIN, Math.min(INT_MAX, n));
+}
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -246,7 +256,7 @@ function render() {
 
 function renderSource(s) {
   $("source").innerHTML = model.source.map((text, i) => {
-    const on = i === 2;
+    const on = s.active >= 0 && i === 2;
     return `<div class="line${on ? " active" : ""}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
   }).join("");
 }
@@ -324,7 +334,7 @@ function renderFrame(s) {
 }
 
 function step() {
-  if (state.step >= lastStep()) return;
+  if (state.timer !== null || state.step >= lastStep()) return;
   state.step += 1;
   render();
   if (state.step >= lastStep()) stop();
@@ -356,10 +366,8 @@ function reset() {
 }
 
 function apply() {
-  const a = Number.parseInt(aInput.value, 10);
-  const b = Number.parseInt(bInput.value, 10);
-  state.a = Number.isFinite(a) ? Math.max(-2147483648, Math.min(2147483647, a)) : 1;
-  state.b = Number.isFinite(b) ? Math.max(-2147483648, Math.min(2147483647, b)) : 2;
+  state.a = normalizeInt(aInput.value, 1);
+  state.b = normalizeInt(bInput.value, 2);
   aInput.value = String(state.a);
   bInput.value = String(state.b);
   stop();
@@ -367,12 +375,19 @@ function apply() {
   render();
 }
 
-applyBtn.addEventListener("click", apply);
+function bindButton(btn, handler) {
+  btn.addEventListener("click", (e) => {
+    handler();
+    e.currentTarget.blur();
+  });
+}
+
+bindButton(applyBtn, apply);
 aInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
 bInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
-stepBtn.addEventListener("click", step);
-runBtn.addEventListener("click", run);
-resetBtn.addEventListener("click", reset);
+bindButton(stepBtn, step);
+bindButton(runBtn, run);
+bindButton(resetBtn, reset);
 
 document.addEventListener("keydown", (e) => {
   const tag = (e.target && e.target.tagName) || "";
@@ -383,10 +398,10 @@ document.addEventListener("keydown", (e) => {
 
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
-  const a = Number.parseInt(q.get("a") || "", 10);
-  const b = Number.parseInt(q.get("b") || "", 10);
-  if (Number.isFinite(a)) state.a = a;
-  if (Number.isFinite(b)) state.b = b;
+  const a = q.get("a");
+  const b = q.get("b");
+  if (a !== null) state.a = normalizeInt(a, 1);
+  if (b !== null) state.b = normalizeInt(b, 2);
   aInput.value = String(state.a);
   bInput.value = String(state.b);
   model = buildModel(state.a, state.b);
