@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>between slots and stack</title>
+<style>
+  :root {
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #b26a00;
+    --amber-soft: #fff4d6;
+    --green: #2e7d32;
+    --ink: #1f2328;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
+  .app { max-width: 1160px; margin: 0 auto; padding: 28px 22px 40px; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 14px; }
+  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 16px 0 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .field { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .field select, .field input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: #fff; }
+  .field select { max-width: 225px; }
+  .field[hidden] { display: none; }
+  .field input { width: 112px; }
+  .btn[hidden] { display: none; }
+  .field input::-webkit-inner-spin-button, .field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
+  .btn:hover { border-color: #c9d2df; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #0d4fa0; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5; }
+  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
+  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .code { padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
+  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .line.active .ln { color: var(--blue); }
+  .insns { padding: 6px 0; }
+  .insn { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline; }
+  .insn .off { color: #98a2b3; text-align: right; }
+  .insn .mn { color: var(--ink); }
+  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; max-width: 235px; }
+  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .insn.active .mn { color: var(--blue); font-weight: 700; }
+  .bytes { padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .brow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; }
+  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
+  .brow .chip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); background: #fafbfc; color: var(--ink); }
+  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
+  .brow .chip.operand { background: var(--amber-soft); border-color: #f0d48a; color: var(--amber); font-weight: 700; }
+  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
+  .brow .tex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
+  .frame { padding: 12px 14px 14px; }
+  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .frame-body { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+  .frame-section { flex: 1 1 280px; min-width: 0; background: #f8fafc; border: 1px solid #eef1f5; border-radius: 10px; padding: 10px 12px; }
+  .frame-section.stack-section { flex: 1 1 220px; }
+  .sublabel { font-size: 10px; color: var(--muted); margin: 0; letter-spacing: .02em; }
+  .subhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+  .subhead .sublabel { margin: 0; }
+  .limit { font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .locals-wrap { width: 100%; }
+  .slot-ruler { display: grid; gap: 8px; margin-bottom: 4px; }
+  .slot-ruler span { font-family: var(--mono); font-size: 8px; color: #a0a8b5; text-align: center; white-space: nowrap; }
+  .locals { display: grid; gap: 8px; width: 100%; }
+  .local { min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; padding: 6px 9px; }
+  .local.wide { min-width: 0; }
+  .local.unset { border-style: dashed; background: #fff; min-height: 48px; }
+  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
+  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
+  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .local .lwidth { font-family: var(--mono); font-size: 9px; color: var(--amber); margin-top: 1px; }
+  .local { position: relative; }
+  .local:not(:last-child)::after { content: ""; position: absolute; top: 0; bottom: 0; right: -4px; border-left: 1px dashed #b7c5d6; pointer-events: none; z-index: 2; }
+  .local.wide::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed #d6dee8; pointer-events: none; }
+  .local .lname, .local .lval, .local .lwidth { position: relative; z-index: 1; }
+  .stack-grid { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px; align-content: end; width: 100%; max-width: 150px; position: relative; }
+  .unit-dashes { position: relative; grid-column: 1 / -1; grid-row: 1 / -1; pointer-events: none; z-index: 2; }
+  .unit-dashes span { position: absolute; left: 30px; right: 0; border-top: 1px dashed #b7c5d6; }
+  .unit-row-label { grid-column: 1; font-family: var(--mono); font-size: 8.5px; color: #a0a8b5; display: flex; align-items: center; justify-content: flex-end; }
+  .stack-card { grid-column: 2; width: 100%; min-height: 26px; border-radius: 6px; border: 1px solid var(--line); background: #fbfcfe; display: flex; align-items: center; padding: 4px 9px; font-family: var(--mono); font-size: 11px; }
+  .stack-card.float { background: #eef6ff; }
+  .stack-card.int { background: #eef6ff; }
+  .stack-card.long { background: #fff8e8; border-color: #f0d48a; }
+  .stack-card.double { background: #fff8e8; border-color: #f0d48a; }
+  .stack-card.fresh { box-shadow: 0 0 0 2px #b9cdf1; }
+  .stack-card .sv { font-weight: 700; font-size: 12px; position: relative; z-index: 1; }
+  .stack-card .st { font-size: 9px; color: var(--muted); }
+  .stack-card .units { font-size: 9px; color: var(--amber); }
+  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .model-note { margin-top: 7px; font-family: var(--mono); font-size: 10px; color: var(--amber); }
+  .state { font-family: var(--mono); font-size: 10.5px; }
+  .state.running { color: var(--blue); }
+  .state.returned { color: var(--green); }
+  .frame-note { margin-top: 8px; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11px; color: #2e5b32; line-height: 1.6; }
+  .frame-note b { color: var(--green); }
+  .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .description .k { color: var(--blue); font-weight: 700; }
+  .description .done { color: var(--green); font-weight: 700; }
+  @media (max-width: 980px) {
+    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+    .col { display: contents; }
+    .card[data-order="1"] { order: 1; }
+    .card[data-order="2"] { order: 2; }
+    .card[data-order="3"] { order: 3; }
+    .card[data-order="4"] { order: 4; }
+    .app { padding: 20px 14px 32px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 700px) {
+    .insn { grid-template-columns: 30px minmax(0, 1fr); }
+    .insn .detail { display: none; }
+  }
+  @media (max-width: 560px) {
+    .progress { width: 100%; }
+    .spacer { display: none; }
+    .controls { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+    .controls > * { width: 100%; }
+    .controls .field { justify-content: space-between; }
+    .controls .field select, .controls .field input { width: 78%; max-width: none; }
+    .controls .btn { width: 100%; }
+    .controls .spacer { display: none; }
+    .code { overflow-x: auto; }
+    .line { min-width: max-content; }
+    .frame-body { display: block; }
+    .frame-section { width: 100%; margin-bottom: 10px; }
+    .frame-section:last-child { margin-bottom: 0; }
+    .local { min-width: 0; }
+    .local.wide { grid-column: 1 / -1; min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">JVMS 2.11.2 · LOAD / STORE</div>
+    <h1>between slots and stack</h1>
+    <p class="lead">
+      <code>iload</code> / <code>istore</code> transfer values between the local variable table and the
+      operand stack. Pick a method, change the inputs, and step through the transfer.
+    </p>
+  </header>
+
+  <section class="controls" aria-label="controls">
+    <label class="field">method
+      <select id="method">
+        <option value="add">add(int, int)</option>
+        <option value="addLong">addLong(long, long)</option>
+        <option value="addFloat">addFloat(float, float)</option>
+        <option value="addDouble">addDouble(double, double)</option>
+        <option value="squareOfSum">squareOfSum(int, int)</option>
+      </select>
+    </label>
+    <label class="field" id="aWrap">a <input id="aInput" type="number" value="7" step="1" inputmode="numeric"></label>
+    <label class="field" id="bWrap">b <input id="bInput" type="number" value="5" step="1" inputmode="numeric"></label>
+    <button id="apply" class="btn">Apply</button>
+    <div class="spacer"></div>
+    <button id="step" class="btn primary">Step ▶</button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span id="progress" class="progress">step 0 / 4</span>
+  </section>
+
+  <section id="description" class="description" aria-live="polite"></section>
+
+  <main class="grid">
+    <div class="col">
+      <section class="card" data-order="1">
+        <div class="card-head"><h2>source</h2><span class="hint">javac -g</span></div>
+        <div id="source" class="code"></div>
+      </section>
+      <section class="card" data-order="2">
+        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -v</span></div>
+        <div id="insns" class="insns"></div>
+      </section>
+      <section class="card" data-order="4">
+        <div class="card-head"><h2>bytes</h2></div>
+        <div id="bytes" class="bytes"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" data-order="3">
+        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
+        <div id="frame" class="frame"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/*
+ * JVM load/store demo — JVMS 2.11.2 (subset)
+ * ===========================================
+ * Five methods:
+ *   add / addLong / addFloat / addDouble : load a, load b, add, return
+ *   squareOfSum                          : load a, load b, add, store sum, reload twice, multiply
+ *
+ * The UI is English; the companion article is Chinese.
+ * snap.active is the next instruction to execute; snap.line is the source line.
+ */
+
+/* ---------- constants and state ---------- */
+
+const INT_MIN = -2147483648;
+const INT_MAX = 2147483647;
+
+const state = { method: "add", a: 7, b: 5, step: 0, timer: null };
+let model = null;
+
+/* ---------- DOM handles ---------- */
+
+const $ = (id) => document.getElementById(id);
+const methodSelect = $("method");
+const aInput = $("aInput");
+const bInput = $("bInput");
+const applyBtn = $("apply");
+const stepBtn = $("step");
+const runBtn = $("run");
+const resetBtn = $("reset");
+const progress = $("progress");
+const description = $("description");
+const frameState = $("frame-state");
+
+/* ---------- helpers ---------- */
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function normalizeInt(value, fallback) {
+  if (value === null || value === undefined || String(value).trim() === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return fallback;
+  return Math.max(INT_MIN, Math.min(INT_MAX, n));
+}
+
+function normalizeLong(value, fallback) {
+  if (value === null || value === undefined || String(value).trim() === "") return fallback;
+  const n = Number(value);
+  if (!Number.isSafeInteger(n)) return fallback;
+  return Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, n));
+}
+
+function normalizeNumber(value, fallback) {
+  if (value === null || value === undefined || String(value).trim() === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function val(text, type, units, fresh = false) {
+  return { text, type, units, fresh };
+}
+
+function def(name, type, slot, width = 1) {
+  return { name, type, slot, width };
+}
+
+function snap(active, line, locals, stack, desc, returned = false) {
+  return { active, line, locals, stack, desc, returned };
+}
+
+function sourceOf(methodName, params, body) {
+  const lines = [
+    "class ShowLoadStore {",
+    `    ${methodName}(${params}) {`,
+    ...body.lines.map((line) => `        ${line}`),
+    "    }",
+    "}"
+  ];
+  return lines.map((text, i) => ({ n: i + 1, text }));
+}
+
+/* ---------- model builders ---------- */
+
+const ADD_CFG = {
+  int: {
+    name: "add", type: "int",
+    loadA: "iload_1", loadAB: ["1b"], loadB: "iload_2", loadBB: ["1c"], slotA: "slot 1", slotB: "slot 2",
+    add: "iadd", addB: ["60"], ret: "ireturn", retB: ["ac"],
+    units: 1, maxStack: 2, maxLocals: 3
+  },
+  long: {
+    name: "addLong", type: "long",
+    loadA: "lload_1", loadAB: ["1f"], loadB: "lload_3", loadBB: ["21"], slotA: "slot 1 & 2", slotB: "slot 3 & 4",
+    add: "ladd", addB: ["61"], ret: "lreturn", retB: ["ad"],
+    units: 2, maxStack: 4, maxLocals: 5
+  },
+  float: {
+    name: "addFloat", type: "float",
+    loadA: "fload_1", loadAB: ["23"], loadB: "fload_2", loadBB: ["24"], slotA: "slot 1", slotB: "slot 2",
+    add: "fadd", addB: ["62"], ret: "freturn", retB: ["ae"],
+    units: 1, maxStack: 2, maxLocals: 3
+  },
+  double: {
+    name: "addDouble", type: "double",
+    loadA: "dload_1", loadAB: ["27"], loadB: "dload_3", loadBB: ["29"], slotA: "slot 1 & 2", slotB: "slot 3 & 4",
+    add: "dadd", addB: ["63"], ret: "dreturn", retB: ["af"],
+    units: 2, maxStack: 4, maxLocals: 5
+  }
+};
+
+function addModel(kind) {
+  const c = ADD_CFG[kind];
+  const a = state.a;
+  const b = state.b;
+  const sum = a + b;
+  const at = String(a);
+  const bt = String(b);
+  const st = String(sum);
+  const addDetail = `pop 2 ${c.type}s; push the ${c.type} sum`;
+  return {
+    title: `ShowLoadStore.${c.name}(${c.type}, ${c.type})`,
+    source: sourceOf(`${c.type} ${c.name}`, `${c.type} a, ${c.type} b`, { lines: ["return a + b;"] }),
+    maxLocals: c.maxLocals,
+    maxDepth: c.maxStack,
+    locals: [
+      def("this", "ref", 0),
+      def("a", c.type, 1, c.units),
+      def("b", c.type, 1 + c.units, c.units)
+    ],
+    insns: [
+      { off: 0, text: c.loadA, detail: `push ${c.slotA} (a)`, bytes: c.loadAB, opcode: 1 },
+      { off: 1, text: c.loadB, detail: `push ${c.slotB} (b)`, bytes: c.loadBB, opcode: 1 },
+      { off: 2, text: c.add, detail: addDetail, bytes: c.addB, opcode: 1 },
+      { off: 3, text: c.ret, detail: "return the sum", bytes: c.retB, opcode: 1 }
+    ],
+    snaps: [
+      snap(0, 3, ["ref", at, bt], [], `${c.loadA} — push a; the slot is unchanged.`),
+      snap(1, 3, ["ref", at, bt], [val(at, c.type, c.units, true)], `${c.loadB} — push b; the stack is [a, b].`),
+      snap(2, 3, ["ref", at, bt], [val(at, c.type, c.units), val(bt, c.type, c.units, true)], `${c.add} — push a + b; the stack is [sum].`),
+      snap(3, 3, ["ref", at, bt], [val(st, c.type, c.units, true)], `${c.ret} — return ${st}; frame popped.`),
+      snap(-1, -1, ["ref", at, bt], [], `${c.ret} returned ${st}; frame popped.`, true)
+    ],
+    returnValue: st
+  };
+}
+
+function squareOfSumModel() {
+  const a = state.a;
+  const b = state.b;
+  const sum = a + b;
+  const square = sum * sum;
+  const locals = (v) => ["ref", String(a), String(b), v];
+  return {
+    title: "ShowLoadStore.squareOfSum(int, int)",
+    source: sourceOf("int squareOfSum", "int a, int b", { lines: ["int sum = a + b;", "return sum * sum;"] }),
+    maxLocals: 4,
+    maxDepth: 2,
+    locals: [def("this", "ref", 0), def("a", "int", 1), def("b", "int", 2), def("sum", "int", 3)],
+    insns: [
+      { off: 0, text: "iload_1", detail: "push slot 1 (a)", bytes: ["1b"], opcode: 1 },
+      { off: 1, text: "iload_2", detail: "push slot 2 (b)", bytes: ["1c"], opcode: 1 },
+      { off: 2, text: "iadd", detail: "pop 2 ints; push the int sum", bytes: ["60"], opcode: 1 },
+      { off: 3, text: "istore_3", detail: "pop into slot 3 (sum)", bytes: ["3e"], opcode: 1 },
+      { off: 4, text: "iload_3", detail: "push slot 3 (sum)", bytes: ["1d"], opcode: 1 },
+      { off: 5, text: "iload_3", detail: "push slot 3 (sum) again", bytes: ["1d"], opcode: 1 },
+      { off: 6, text: "imul", detail: "pop 2 ints; push the int product", bytes: ["68"], opcode: 1 },
+      { off: 7, text: "ireturn", detail: "return the square", bytes: ["ac"], opcode: 1 }
+    ],
+    snaps: [
+      snap(0, 3, locals(null), [], "iload_1 — push a; sum is not assigned yet."),
+      snap(1, 3, locals(null), [val(String(a), "int", 1, true)], "iload_2 — push b; the stack is [a, b]."),
+      snap(2, 3, locals(null), [val(String(a), "int", 1), val(String(b), "int", 1, true)], "iadd — push a + b; the stack is [sum]."),
+      snap(3, 3, locals(null), [val(String(sum), "int", 1, true)], "istore_3 — pop sum into slot 3."),
+      snap(4, 4, locals(String(sum)), [], "iload_3 — push sum for the multiplication."),
+      snap(5, 4, locals(String(sum)), [val(String(sum), "int", 1, true)], "iload_3 — push sum again; the stack is [sum, sum]."),
+      snap(6, 4, locals(String(sum)), [val(String(sum), "int", 1), val(String(sum), "int", 1, true)], "imul — sum * sum."),
+      snap(7, 4, locals(String(sum)), [val(String(square), "int", 1, true)], "ireturn — return the square; frame popped."),
+      snap(-1, -1, locals(String(sum)), [], `ireturn returned ${square}; frame popped.`, true)
+    ],
+    returnValue: String(square)
+  };
+}
+
+function buildModel(method) {
+  if (method === "squareOfSum") return squareOfSumModel();
+  const kind = { add: "int", addLong: "long", addFloat: "float", addDouble: "double" }[method];
+  return addModel(kind);
+}
+
+function lastStep() { return model.snaps.length - 1; }
+
+/* ---------- rendering ---------- */
+
+function render() {
+  model = buildModel(state.method);
+  const s = model.snaps[state.step];
+
+  renderSource(s);
+  renderInsns(s);
+  renderBytes(s);
+  renderFrame(s);
+
+  progress.textContent = `step ${state.step} / ${lastStep()}`;
+  description.innerHTML = s.returned
+    ? `<span class="done">done</span> · ${esc(s.desc)}`
+    : `<span class="k">next</span> · ${esc(s.desc)}`;
+
+  const ended = state.step >= lastStep();
+  const running = state.timer !== null;
+  stepBtn.disabled = ended || running;
+  runBtn.disabled = ended || running;
+  resetBtn.disabled = false;
+  methodSelect.disabled = running;
+}
+
+function renderSource(s) {
+  $("source").innerHTML = model.source.map((l) => {
+    const on = s.line === l.n;
+    return `<div class="line${on ? " active" : ""}"><span class="ln">${l.n}</span><span>${esc(l.text)}</span></div>`;
+  }).join("");
+}
+
+function renderInsns(s) {
+  $("insns").innerHTML = model.insns.map((ins, i) => {
+    const on = i === s.active;
+    return `<div class="insn${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span class="mn">${esc(ins.text)}</span>
+      <span class="detail">${esc(ins.detail)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderBytes(s) {
+  $("bytes").innerHTML = model.insns.map((ins, i) => {
+    const on = i === s.active;
+    const chips = ins.bytes.map((b, j) => {
+      const role = j < (ins.opcode || 1) ? "opcode" : "operand";
+      return `<span class="chip ${role}">0x${b}</span>`;
+    }).join("");
+    return `<div class="brow${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span>${chips}</span>
+      <span class="tex">${esc(ins.text)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderFrame(s) {
+  const stateText = s.returned ? "returned" : "running";
+  frameState.textContent = stateText;
+  frameState.className = `hint ${stateText}`;
+
+  if (s.returned) {
+    $("frame").innerHTML = `
+      <div class="frame-head">
+        <span class="mname">${esc(model.title)}</span>
+        <span class="state returned">returned</span>
+      </div>
+      <div class="frame-note">
+        <b>Frame popped.</b> the method returned ${esc(model.returnValue)};
+        its local variable table and operand stack no longer exist.
+      </div>
+    `;
+    return;
+  }
+
+  const locals = model.locals.map((l, i) => {
+    const v = s.locals[i];
+    const assigned = v !== null && v !== undefined;
+
+    if (!assigned) {
+      return `<div class="local unset" style="grid-column: span ${l.width}"></div>`;
+    }
+
+    const width = l.width === 2 ? "2 slots" : "";
+    return `<div class="local${l.width === 2 ? " wide" : ""}" style="grid-column: span ${l.width}">
+      <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
+      <div class="lval">${esc(v)}</div>
+      ${width ? `<div class="lwidth">${width}</div>` : ""}
+    </div>`;
+  }).join("");
+
+  let bottomUnit = 0;
+  const stack = s.stack.map((item) => {
+    const startRow = model.maxDepth - bottomUnit - item.units + 1;
+    bottomUnit += item.units;
+    return `<div class="stack-card ${item.type}${item.fresh ? " fresh" : ""}" style="grid-column: 2; grid-row: ${startRow} / span ${item.units}">
+      <span class="sv">${esc(item.text)}</span>
+    </div>`;
+  }).join("");
+
+  const unitRows = Array.from({ length: model.maxDepth }, (_, row) =>
+    `<span class="unit-row-label" style="grid-column: 1; grid-row: ${row + 1}">${model.maxDepth - 1 - row}</span>`
+  ).join("");
+
+  const depth = s.stack.reduce((n, item) => n + item.units, 0);
+  const unitDashes = Array.from({ length: Math.max(0, model.maxDepth - 1) }, (_, i) =>
+    `<span style="top: ${(i + 1) * 30 - 2}px"></span>`
+  ).join("");
+  $("frame").innerHTML = `
+    <div class="frame-head">
+      <span class="mname">${esc(model.title)}</span>
+      <span class="state running">running</span>
+    </div>
+    <div class="frame-body">
+      <div class="frame-section locals-section">
+        <div class="subhead"><span class="sublabel">local variable table</span><span class="limit">max_locals ${model.maxLocals}</span></div>
+        <div class="locals-wrap">
+          <div class="slot-ruler" style="grid-template-columns: repeat(${model.maxLocals}, minmax(0, 1fr))" aria-hidden="true">${Array.from({ length: model.maxLocals }, (_, i) => `<span>slot ${i}</span>`).join("")}</div>
+          <div class="locals" style="grid-template-columns: repeat(${model.maxLocals}, minmax(0, 1fr))">${locals}</div>
+        </div>
+      </div>
+      <div class="frame-section stack-section">
+        <div class="subhead"><span class="sublabel">operand stack</span><span class="limit">max_stack ${model.maxDepth}</span></div>
+        <div class="stack-grid" style="grid-template-rows: repeat(${model.maxDepth}, 26px); height: ${model.maxDepth * 30 - 4}px">
+          <div class="unit-dashes">${unitDashes}</div>${unitRows}${stack}
+        </div>
+        <div class="depth">depth ${depth} / ${model.maxDepth} units</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- controls ---------- */
+
+function step() {
+  if (state.timer !== null || state.step >= lastStep()) return;
+  state.step += 1;
+  render();
+  if (state.step >= lastStep()) stop();
+}
+
+function run() {
+  if (state.timer !== null || state.step >= lastStep()) return;
+  state.timer = setInterval(() => {
+    if (state.step >= lastStep()) { stop(); return; }
+    state.step += 1;
+    render();
+    if (state.step >= lastStep()) stop();
+  }, 800);
+  render();
+}
+
+function stop() {
+  if (state.timer !== null) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+  render();
+}
+
+function reset() {
+  stop();
+  state.step = 0;
+  render();
+}
+
+function apply() {
+  if (state.method === "addLong") {
+    state.a = normalizeLong(aInput.value, 7);
+    state.b = normalizeLong(bInput.value, 5);
+  } else if (state.method === "addFloat" || state.method === "addDouble") {
+    state.a = normalizeNumber(aInput.value, 7);
+    state.b = normalizeNumber(bInput.value, 5);
+  } else {
+    state.a = normalizeInt(aInput.value, 7);
+    state.b = normalizeInt(bInput.value, 5);
+  }
+  aInput.value = String(state.a);
+  bInput.value = String(state.b);
+  stop();
+  state.step = 0;
+  render();
+}
+
+function switchMethod(method) {
+  stop();
+  state.method = method;
+  state.step = 0;
+  render();
+}
+
+function bindButton(btn, handler) {
+  btn.addEventListener("click", () => {
+    handler();
+    btn.blur();
+  });
+}
+
+/* ---------- events and deep links ---------- */
+
+bindButton(applyBtn, apply);
+aInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+bInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+bindButton(stepBtn, step);
+bindButton(runBtn, run);
+bindButton(resetBtn, reset);
+methodSelect.addEventListener("change", () => switchMethod(methodSelect.value));
+
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
+  else if (e.key === "r" || e.key === "R") reset();
+});
+
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const method = q.get("method");
+  if (["add", "addLong", "addFloat", "addDouble", "squareOfSum"].includes(method)) state.method = method;
+
+  const a = q.get("a");
+  const b = q.get("b");
+  if (a !== null) {
+    if (state.method === "addLong") state.a = normalizeLong(a, 7);
+    else if (state.method === "addFloat" || state.method === "addDouble") state.a = normalizeNumber(a, 7);
+    else state.a = normalizeInt(a, 7);
+  }
+  if (b !== null) {
+    if (state.method === "addLong") state.b = normalizeLong(b, 5);
+    else if (state.method === "addFloat" || state.method === "addDouble") state.b = normalizeNumber(b, 5);
+    else state.b = normalizeInt(b, 5);
+  }
+
+  methodSelect.value = state.method;
+  aInput.value = String(state.a);
+  bInput.value = String(state.b);
+  model = buildModel(state.method);
+  const st = Number.parseInt(q.get("step") || "", 10);
+  if (Number.isFinite(st)) state.step = Math.max(0, Math.min(st, model.snaps.length - 1));
+  render();
+}
+
+initFromQuery();
+</script>
+</body>
+</html>
