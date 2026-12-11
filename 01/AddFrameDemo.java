@@ -58,9 +58,9 @@ public class AddFrameDemo {
 
     /** A value that already sits in a local slot or a stack depth unit. */
     private static final Color VALUE_FILL = new Color(232, 240, 254);
-    /** A value written by the instruction executed in this step. */
+    /** A value written by the instruction just executed. */
     private static final Color FRESH_FILL = new Color(66, 133, 244);
-    /** Amber marks the local slot read by the current instruction. */
+    /** Amber marks the local slot the next instruction will read. */
     private static final Color READ_COLOR = new Color(244, 180, 0);
     private static final Color EMPTY_FILL = new Color(250, 250, 250);
     private static final Color GRID_LINE = new Color(174, 180, 186);
@@ -83,11 +83,11 @@ public class AddFrameDemo {
             new Instruction(2, "iadd", "pop 2, push sum     depth 2 → 1"),
             new Instruction(3, "ireturn", "return sum          depth 1 → 0"));
 
-    /** One operand-stack depth unit; fresh means "pushed by the current instruction". */
+    /** One operand-stack depth unit; fresh means "pushed by the instruction just executed". */
     private record StackCell(String value, boolean fresh) {
     }
 
-    /** Everything the view needs about one moment of the execution. */
+    /** One moment of the execution; activeInstruction is the NEXT one to run (-1 when done). */
     private record Snapshot(int activeInstruction, String[] locals, List<StackCell> stack,
                             boolean frameAlive, String returned, String description) {
     }
@@ -288,7 +288,7 @@ public class AddFrameDemo {
 
     private void refreshView() {
         Snapshot snapshot = snapshots.get(step);
-        sourceView.setActiveLine(step == 0 ? 10 : 11);
+        sourceView.setActiveLine(step < snapshots.size() - 1 ? 11 : -1);
         bytecodeView.setActiveInstruction(snapshot.activeInstruction());
         frameView.setSnapshot(snapshot);
         progressLabel.setText("   step " + step + " / " + (snapshots.size() - 1));
@@ -300,25 +300,25 @@ public class AddFrameDemo {
         String[] locals = {"this", String.valueOf(a), String.valueOf(b)};
         int sum = a + b;
         String wrapNote = (long) a + b != sum
-                ? " The exact sum does not fit in an int, so it wraps to 32 bits — iadd behaves exactly like Java's int +."
+                ? " The exact sum does not fit in an int, so the result is the low 32 bits — iadd behaves exactly like Java's int +."
                 : "";
         List<Snapshot> list = new ArrayList<>();
-        list.add(new Snapshot(-1, locals, List.of(), true, null,
+        list.add(new Snapshot(0, locals, List.of(), true, null,
                 "Frame pushed for add(" + a + ", " + b + "): local slots 0..2 = [this, a, b], "
-                        + "operand stack empty. Click Step to run 0: iload_1."));
-        list.add(new Snapshot(0, locals, List.of(new StackCell(String.valueOf(a), true)), true, null,
-                "0: iload_1 — copy local 1 (a = " + a + ") onto the operand stack. "
-                        + "The local variable table is unchanged; depth 0 → 1."));
-        list.add(new Snapshot(1, locals, List.of(new StackCell(String.valueOf(a), false),
+                        + "operand stack empty. Next: 0 iload_1 — press Step to copy a from slot 1."));
+        list.add(new Snapshot(1, locals, List.of(new StackCell(String.valueOf(a), true)), true, null,
+                "0 iload_1 done: copied a = " + a + " from slot 1 to the stack; depth 0 → 1. "
+                        + "Next: 1 iload_2 — press Step to copy b from slot 2."));
+        list.add(new Snapshot(2, locals, List.of(new StackCell(String.valueOf(a), false),
                         new StackCell(String.valueOf(b), true)), true, null,
-                "1: iload_2 — copy local 2 (b = " + b + ") onto the stack. "
-                        + "Depth is now 2, which is exactly max_stack."));
-        list.add(new Snapshot(2, locals, List.of(new StackCell(String.valueOf(sum), true)), true, null,
-                "2: iadd — pop b (" + b + ") and a (" + a + "), add them, and push " + sum
-                        + ". The local slots keep their values; depth 2 → 1." + wrapNote));
-        list.add(new Snapshot(3, locals, List.of(), false, String.valueOf(sum),
-                "3: ireturn — pop " + sum + " and return it to the caller. The frame is destroyed, "
-                        + "so its locals and operand stack disappear."));
+                "1 iload_2 done: copied b = " + b + " to the stack; depth 1 → 2, exactly max_stack. "
+                        + "Next: 2 iadd — press Step to pop both ints and push their sum."));
+        list.add(new Snapshot(3, locals, List.of(new StackCell(String.valueOf(sum), true)), true, null,
+                "2 iadd done: popped b and a, pushed " + sum + "; depth 2 → 1." + wrapNote
+                        + " Next: 3 ireturn — press Step to return it to the caller."));
+        list.add(new Snapshot(-1, locals, List.of(), false, String.valueOf(sum),
+                "3 ireturn done: popped " + sum + " and returned it to Demo.main. "
+                        + "The frame is popped; its locals and operand stack disappear."));
         return list;
     }
 
@@ -344,7 +344,7 @@ public class AddFrameDemo {
 
     // ---- source panel ----
 
-    /** Demo.java excerpt; the executed line is highlighted as the step changes. */
+    /** Demo.java excerpt; the line of the next instruction is highlighted. */
     private static final class SourceView extends JPanel {
         private static final String[] LINES = {
                 "class SimpleAdder {",
@@ -404,7 +404,7 @@ public class AddFrameDemo {
 
     // ---- bytecode panel ----
 
-    /** The four instructions, with the current one highlighted. */
+    /** The four instructions, with the next one to execute highlighted. */
     private static final class BytecodeView extends JPanel {
         private static final int ROW_H = 32;
         private int active = -1;
@@ -534,7 +534,7 @@ public class AddFrameDemo {
                 paintPushArrow(g, 1, 0);
             } else if (active == 1) {
                 paintPushArrow(g, 2, 1);
-            } else if (active == 2) {
+            } else if (active == 3) {
                 g.setFont(MONO);
                 g.setColor(new Color(33, 33, 33));
                 g.drawString("a + b = " + snapshot.locals()[1] + " + " + snapshot.locals()[2]
@@ -654,7 +654,7 @@ public class AddFrameDemo {
             }
         }
 
-        /** Dashed amber arrow: a local slot is copied to a fresh stack depth unit. */
+        /** Dashed amber arrow: the next instruction will copy a local slot to a stack unit. */
         private void paintPushArrow(Graphics2D g, int localSlot, int stackIndex) {
             // start below the slot numbers so the arrow never crosses another cell
             int x1 = LVT_X + localSlot * CELL_W + CELL_W / 2;
@@ -703,7 +703,7 @@ public class AddFrameDemo {
             int y = FRAME_BOTTOM + 30;
             legendItem(g, 30, y, FRESH_FILL, null, "just written / pushed");
             legendItem(g, 190, y, VALUE_FILL, GRID_LINE, "value in local slot / stack unit");
-            legendItem(g, 410, y, Color.WHITE, READ_COLOR, "read by this instruction");
+            legendItem(g, 410, y, Color.WHITE, READ_COLOR, "next to be read");
             legendItem(g, 630, y, EMPTY_FILL, new Color(189, 189, 189), "empty");
         }
 
