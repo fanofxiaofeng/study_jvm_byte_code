@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>switch — tableswitch / lookupswitch</title>
+<style>
+  :root {
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #b26a00;
+    --amber-soft: #fff7e0;
+    --green: #2e7d32;
+    --ink: #1f2328;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
+  .app { max-width: 1320px; margin: 0 auto; padding: 28px 22px 40px; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 14px; }
+  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 16px 0 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .seg { display: flex; background: #eef2f7; border-radius: 10px; padding: 3px; flex-wrap: wrap; align-items: center; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+  .seg button.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgba(16,24,40,.10); }
+  .seg-label { font-family: var(--mono); font-size: 10.5px; color: var(--muted); padding: 0 6px 0 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
+  .btn:hover { border-color: #c9d2df; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #0d4fa0; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5; }
+  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
+  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .code { padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
+  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .line.active .ln { color: var(--blue); }
+  .insns { padding: 6px 0; }
+  .insn { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline; }
+  .insn .off { color: #98a2b3; text-align: right; }
+  .insn .mn { color: var(--ink); }
+  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; }
+  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .insn.active .mn { color: var(--blue); font-weight: 700; }
+  .bytes { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .brow { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; border-radius: 8px; flex-wrap: wrap; }
+  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
+  .brow .chipwrap { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .brow-group { align-items: flex-start; }
+  .byte-body { flex: 1 1 auto; min-width: 0; }
+  .byte-table { display: flex; flex-direction: column; gap: 4px; }
+  .byte-row { display: grid; grid-template-columns: 52px auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 5px; border-radius: 6px; }
+  .byte-row.hit { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .boff { font-family: var(--mono); font-size: 10px; color: #98a2b3; text-align: right; white-space: nowrap; }
+  .bparts { display: grid; grid-template-columns: repeat(4, 40px); gap: 5px; }
+  .byte-row.first .bparts .chip:first-child { grid-column: 2; }
+  .blabel { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .byte-row.hit .boff, .byte-row.hit .blabel { color: #0d47a1; }
+  .brow .chip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 5px 6px; min-width: 40px; text-align: center; border-radius: 5px; border: 1px solid var(--line); background: #fafbfc; color: var(--ink); white-space: nowrap; }
+  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
+  .brow .chip.pad { background: #f1f3f5; border-color: #d7dce2; border-style: dashed; color: #6b7280; }
+  .brow .chip.field { background: var(--amber-soft); border-color: #e8c878; color: #6b4e00; }
+  .brow .chip.hit { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
+  .brow .tex { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .byte-note { padding: 0 6px 2px 38px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .byte-note b { color: var(--amber); }
+  .table { padding: 10px 14px 12px; }
+  .table-head, .tbl-row { display: grid; grid-template-columns: 74px 84px 84px minmax(0, 1fr); gap: 8px; font-family: var(--mono); font-size: 11.5px; align-items: baseline; }
+  .table-head { color: var(--muted); font-size: 10.5px; padding: 0 6px 6px; }
+  .tbl-row { padding: 6px; border-radius: 8px; border: 1px solid transparent; }
+  .tbl-row .key { font-weight: 700; }
+  .tbl-row .rel, .tbl-row .target { color: var(--muted); }
+  .tbl-row .tex { color: var(--muted); font-size: 10px; }
+  .tbl-row.match { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .tbl-row.match .rel, .tbl-row.match .target, .tbl-row.match .tex { color: #0d47a1; }
+  .tbl-note { margin-top: 8px; padding: 7px 8px; border-radius: 8px; background: #fbfcfe; border: 1px solid var(--line); font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .tbl-note b { color: var(--ink); }
+  .frame { padding: 12px 14px 14px; }
+  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .state { font-family: var(--mono); font-size: 10.5px; }
+  .state.running { color: var(--blue); }
+  .state.returned { color: var(--green); }
+  .frame-body { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-col { min-width: 0; }
+  .stack-col { min-width: 120px; }
+  .sublabel { font-size: 10px; color: var(--muted); margin: 8px 0 5px; letter-spacing: .02em; }
+  .locals { display: flex; flex-wrap: wrap; gap: 8px; }
+  .local { min-width: 104px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; padding: 6px 9px; }
+  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
+  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
+  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 110px; }
+  .unitrow { display: flex; align-items: center; gap: 7px; }
+  .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
+  .cell { width: 62px; height: 25px; border-radius: 6px; border: 1px solid var(--line); background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; }
+  .cell.filled { background: var(--blue-soft); border-color: #b9cdf1; }
+  .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
+  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .cp-note { padding: 10px 14px 12px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); line-height: 1.7; }
+  .cp-note b { color: var(--ink); }
+  .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .description .k { color: var(--blue); font-weight: 700; }
+  .description .done { color: var(--green); font-weight: 700; }
+  @media (max-width: 980px) {
+    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+    .col { display: contents; }
+    .card[data-order="1"] { order: 1; }
+    .card[data-order="2"] { order: 2; }
+    .card[data-order="3"] { order: 3; }
+    .card[data-order="4"] { order: 4; }
+    .card[data-order="5"] { order: 5; }
+    .app { padding: 20px 14px 32px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 560px) {
+    .progress { width: 100%; }
+    .spacer { display: none; }
+    .insn { grid-template-columns: 40px minmax(0, 1fr); row-gap: 2px; }
+    .insn .detail { grid-column: 2; text-align: left; }
+    .table-head, .tbl-row { grid-template-columns: 60px 70px 70px minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">JVMS 3.10 · COMPILING SWITCHES</div>
+    <h1>switch, step by step</h1>
+    <p class="lead">
+      <code>tableswitch</code> for dense cases, <code>lookupswitch</code> for sparse ones.
+      Watch the selector leave the stack and the jump land on a target offset.
+    </p>
+  </header>
+
+  <section class="controls" aria-label="controls">
+    <div class="seg" role="tablist" aria-label="method">
+      <button data-method="chooseNear" class="active" role="tab" aria-selected="true">chooseNear</button>
+      <button data-method="chooseFar" role="tab" aria-selected="false">chooseFar</button>
+    </div>
+    <div id="values" class="seg" aria-label="selector value"></div>
+    <div class="spacer"></div>
+    <button id="step" class="btn primary">Step ▶</button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span id="progress" class="progress">step 0 / 4</span>
+  </section>
+
+  <section id="description" class="description" aria-live="polite"></section>
+
+  <main class="grid">
+    <div class="col">
+      <section class="card" data-order="1">
+        <div class="card-head"><h2>source</h2><span class="hint">SwitchDemo.java</span></div>
+        <div id="source" class="code"></div>
+      </section>
+      <section class="card" data-order="2">
+        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -c</span></div>
+        <div id="insns" class="insns"></div>
+      </section>
+      <section class="card" data-order="5">
+        <div class="card-head"><h2>bytes</h2><span class="hint">padding &amp; relative offsets</span></div>
+        <div id="bytes" class="bytes"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" data-order="3">
+        <div class="card-head"><h2>switch table</h2><span class="hint" id="table-hint"></span></div>
+        <div id="table" class="table"></div>
+      </section>
+      <section class="card" data-order="4">
+        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
+        <div id="frame" class="frame"></div>
+      </section>
+      <section class="card" data-order="6">
+        <div class="card-head"><h2>constant pool</h2><span class="hint">none</span></div>
+        <div class="cp-note">
+          <b>Neither switch instruction reads the constant pool.</b><br>
+          The key/target pairs live inside the instruction itself, right after the padding bytes.
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+ * JVMS 3.10 switch 单步演示（对应文章 09）。维护时先看这张图：
+ *
+ *   buildModel(method, i)  ->  model { cases/def, insns, source, snaps }
+ *                                  ^
+ *                                  | method 或 i 变化时重建
+ *   state { method, i, step, timer }  ->  view(step)  ->  render*() 画六个面板
+ *                                  ^
+ *                                  | ?method=&i=&step= 深链由 initFromQuery() 注入
+ *
+ * 改任何数字前，先核对 09/SwitchDemo.java、JDK 21 的 javap -c 输出，
+ * 以及 class 文件里的字节：cases/def 的 rel 与 target、snaps 的 nextOff、
+ * switchGroups 的字节区间是联动的，不能只改一处。
+ * ============================================================ */
+
+// sv = stack value；sl = local variable；b = 一个十六进制字节（role 决定配色）。
+const sv = (text, kind, fresh = false) => ({ text, kind, fresh });
+const sl = (name, type, value) => ({ name, type, value });
+const b = (hex, role = "field") => ({ hex, role });
+
+// VALUES：每个方法允许的 selector 取值，数组顺序就是按钮顺序。
+// DEFAULTS：会落到 default 分支的取值，仅用于在按钮上追加 "(default)" 标签。
+// 修改这里要同步文章 09 的「配套 demo」一节，以及下面 cases / def 里的命中规则。
+const VALUES = { chooseNear: [0, 1, 2, 3], chooseFar: [-100, 0, 100, 7] };
+const DEFAULTS = { chooseNear: 3, chooseFar: 7 };
+
+// int 按 32 位补码转成 8 位十六进制，再拆成 4 个字节。
+// >>> 0 很关键：负数 key（如 -100 -> ff ff ff 9c）才不会多出前导 f。
+function hex32(n) {
+  return ((n >>> 0).toString(16).padStart(8, "0").match(/../g) || []).join(" ");
+}
+
+const bytes32 = (n) => hex32(n).split(" ").map((hex) => b(hex));
+
+// group = 字节面板里的一行：字节区间 + 说明 + 若干字节 + 是否命中。
+const group = (off, label, parts, hit = false) => ({ off, label, parts, hit });
+
+/**
+ * 根据 (method, i) 构造整个演示模型。所有数字来自 JVMS 3.10 清单，
+ * 并已用 JDK 21 javap / class 字节核对：
+ *   - iload_1 在 offset 0，switch 操作码在 offset 1；
+ *   - rel 是 class 文件里相对 switch 操作码地址的 4 字节偏移；
+ *   - target = 1 + rel，即 javap 打印的绝对偏移；
+ *   - ret 是命中后 iconst_* 压入的值；line 是 source 数组的 1-based 行号。
+ * 换编译器或改 Java 源码时，cases/def、insns、snaps、switchGroups 要一起核对。
+ */
+function buildModel(method, i) {
+  const near = method === "chooseNear";
+
+  // key=case 标签；rel/target/ret/line 含义见上方函数注释。
+  const cases = near
+    ? [
+        { key: 0, rel: 27, target: 28, ret: 0, line: 3 },
+        { key: 1, rel: 29, target: 30, ret: 1, line: 4 },
+        { key: 2, rel: 31, target: 32, ret: 2, line: 5 }
+      ]
+    : [
+        { key: -100, rel: 35, target: 36, ret: -1, line: 3 },
+        { key: 0, rel: 37, target: 38, ret: 0, line: 4 },
+        { key: 100, rel: 39, target: 40, ret: 1, line: 5 }
+      ];
+  // default 结构与 case 相同，只是 key 固定写成 "default"。
+  const def = near
+    ? { key: "default", rel: 33, target: 34, ret: -1, line: 6 }
+    : { key: "default", rel: 41, target: 42, ret: -1, line: 6 };
+
+  // 命中 case 用 case 表项，否则用 default；isDefault 决定表/字节面板高亮哪一行。
+  const match = cases.find((c) => c.key === i) || def;
+  const isDefault = match === def;
+
+  /*
+   * 字节面板按字段分行。前提：iload_1 占 offset 0，switch 操作码在 offset 1，
+   * 后面补 2 字节 padding，让 default 从 offset 4 开始（相对 code 数组 4 字节对齐）。
+   *   tableswitch:  default 4-7, low 8-11, high 12-15, 三个目标 16-27（各 4 字节）
+   *   lookupswitch: default 4-7, npairs 8-11, 之后每组 = key 4 字节 + 目标 4 字节
+   * 若前面指令长度变了，padding 和下面所有 offset 区间都要重新计算。
+   */
+  const switchGroups = near
+    ? [
+        group("1–3", "opcode + padding (3 bytes)", [b("aa", "opcode"), b("00", "pad"), b("00", "pad")]),
+        group("4–7", "default = +" + def.rel + " → " + def.target, bytes32(def.rel), isDefault),
+        group("8–11", "low = 0", bytes32(0)),
+        group("12–15", "high = 2", bytes32(2)),
+        ...cases.map((c, k) => group(
+          (16 + k * 4) + "–" + (19 + k * 4),
+          "case " + c.key + ": +" + c.rel + " → " + c.target,
+          bytes32(c.rel),
+          c === match
+        ))
+      ]
+    : [
+        group("1–3", "opcode + padding (3 bytes)", [b("ab", "opcode"), b("00", "pad"), b("00", "pad")]),
+        group("4–7", "default = +" + def.rel + " → " + def.target, bytes32(def.rel), isDefault),
+        group("8–11", "npairs = 3", bytes32(3)),
+        ...cases.flatMap((c, k) => [
+          group((12 + k * 8) + "–" + (15 + k * 8), "key = " + c.key, bytes32(c.key), c === match),
+          group((16 + k * 8) + "–" + (19 + k * 8), "case " + c.key + ": +" + c.rel + " → " + c.target, bytes32(c.rel), c === match)
+        ])
+      ];
+
+  // 只展示实际走到的 iconst_*：0 -> 0x03，1 -> 0x04，-1 -> 0x02 (iconst_m1)。
+  const iconText = match.ret === 0 ? "iconst_0" : match.ret === 1 ? "iconst_1" : "iconst_m1";
+  const iconByte = match.ret === 0 ? "03" : match.ret === 1 ? "04" : "02";
+
+  // 只列出实际执行的 4 条指令；未命中的分支不显示，所以后两条的 offset 随 match.target 变化。
+  const insns = [
+    { off: 0, text: "iload_1", detail: near ? "Push local variable 1 (argument i)" : "Push argument i", bytes: [b("1b", "opcode")] },
+    {
+      off: 1,
+      text: near ? "tableswitch 0 to 2" : "lookupswitch 3",
+      detail: near ? "valid indices 0 through 2" : "3 sorted int keys",
+      groups: switchGroups,
+      note: true
+    },
+    { off: match.target, text: iconText, detail: "push int constant " + match.ret, bytes: [b(iconByte, "opcode")] },
+    { off: match.target + 1, text: "ireturn", detail: "return int value", bytes: [b("ac", "opcode")] }
+  ];
+
+  // 源码行数组；上面 case/def 的 line 就是这里的 1-based 下标。
+  const source = near
+    ? [
+        "int chooseNear(int i) {",
+        "    switch (i) {",
+        "        case 0:  return  0;",
+        "        case 1:  return  1;",
+        "        case 2:  return  2;",
+        "        default: return -1;",
+        "    }",
+        "}"
+      ]
+    : [
+        "int chooseFar(int i) {",
+        "    switch (i) {",
+        "        case -100: return -1;",
+        "        case 0:    return  0;",
+        "        case 100:  return  1;",
+        "        default:   return -1;",
+        "    }",
+        "}"
+      ];
+
+  // 实例方法：slot 0 = this，slot 1 = 参数 i（和 javap 的 locals=2 / args_size=2 对应）。
+  const locals = [sl("this", "ref", "ref"), sl("i", "int", String(i))];
+  const switchDesc = near
+    ? "Valid indices are 0 through 2. If i is " + i + ", continue at " + match.target + "."
+    : "Compare i = " + i + " against sorted keys. If one matches, continue at " + match.target + ".";
+
+  /*
+   * 5 个快照表示「每条指令执行前」的帧状态，step = 0..4（lastStep = snaps.length - 1）：
+   *   step0 nextOff=0            iload_1 前，栈空
+   *   step1 nextOff=1            switch 前，栈上已有 selector i
+   *   step2 nextOff=match.target iconst_* 前，selector 已被弹出
+   *   step3 nextOff=target+1     ireturn 前，返回值已压栈
+   *   step4 nextOff=-1           帧已弹出，返回调用方
+   * nextOff 用来和 insns[].off 匹配以决定高亮哪条指令；-1 表示没有下一条。
+   * stack 里的 fresh=true 表示「本步刚压入」的值，用亮色显示。
+   */
+  const snaps = [
+    { nextOff: 0, stack: [], locals, line: 2, desc: "Push local variable 1 (argument i)." },
+    { nextOff: 1, stack: [sv(String(i), "int", true)], locals, line: 2, desc: switchDesc },
+    { nextOff: match.target, stack: [], locals, line: match.line, desc: "Push int constant " + match.ret + "." },
+    { nextOff: match.target + 1, stack: [sv(String(match.ret), "int", true)], locals, line: match.line, desc: "ireturn: return the int value to the caller." },
+    { nextOff: -1, stack: [], locals, line: 0, returned: true, desc: "Frame popped: returned " + match.ret + (isDefault ? " via default" : " for case " + i) + "." }
+  ];
+
+  return {
+    method,
+    title: "SwitchDemo." + method + "()",
+    near,
+    cases,
+    def,
+    match,
+    isDefault,
+    input: i,
+    source,
+    insns,
+    snaps,
+    maxDepth: 1,
+    note: "padding = bytes 2-3 (align to 4); table values are relative to offset 1"
+  };
+}
+
+// method -> 建模函数。新增方法时要同时补 VALUES、DEFAULTS、BUILDERS、页面 tab 按钮和文章说明。
+const BUILDERS = {
+  chooseNear: () => buildModel("chooseNear", state.i),
+  chooseFar: () => buildModel("chooseFar", state.i)
+};
+
+// UI 状态；model 是 (method, i) 的派生缓存，改 method 或 i 后必须重建
+// （见 switchMethod / switchValue / initFromQuery）。
+const state = { method: "chooseNear", i: 0, step: 0, timer: null };
+let model = BUILDERS[state.method]();
+
+// 小工具：$ 取元素，esc 防 HTML 注入，lastStep 是最后一个快照下标。
+const $ = (id) => document.getElementById(id);
+const stepBtn = $("step");
+const runBtn = $("run");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[c]);
+const lastStep = () => model.snaps.length - 1;
+
+// 把 step 映射到快照 + 当前高亮指令下标；最后一步 active = -1（没有下一条指令）。
+function view(step) {
+  const last = lastStep();
+  if (step >= last) return { ...model.snaps[last], active: -1, returned: true };
+  const s = model.snaps[step];
+  const active = model.insns.findIndex((ins) => ins.off === s.nextOff);
+  return { ...s, active };
+}
+
+// selector 按钮；当前值高亮，default 值额外标注。
+function renderValues() {
+  const list = VALUES[state.method];
+  $("values").innerHTML = `<span class="seg-label">i =</span>` + list.map((v) => {
+    const label = v === DEFAULTS[state.method] ? v + " (default)" : String(v);
+    return `<button data-value="${v}" class="${v === state.i ? "active" : ""}">${label}</button>`;
+  }).join("");
+}
+
+// s.line 是 1-based，和界面显示的行号一致；idx + 1 命中就高亮。
+function renderSource(s) {
+  $("source").innerHTML = model.source.map((text, idx) => {
+    const on = idx + 1 === s.line;
+    return `<div class="line${on ? " active" : ""}"><span class="ln">${idx + 1}</span>${esc(text)}</div>`;
+  }).join("");
+}
+
+function renderInsns(s) {
+  $("insns").innerHTML = model.insns.map((ins, idx) => {
+    const on = idx === s.active;
+    return `<div class="insn${on ? " active" : ""}">
+      <span class="off">${ins.off}</span>
+      <span class="mn">${esc(ins.text)}</span>
+      <span class="detail">${esc(ins.detail)}</span>
+    </div>`;
+  }).join("");
+}
+
+// 有 ins.groups 的是 switch 指令，按字段分行；其余指令直接显示单字节操作码。
+// g.hit / p.role=hit 决定哪一行、哪个字段高亮。
+function renderBytes(s) {
+  $("bytes").innerHTML = model.insns.map((ins, idx) => {
+    const on = idx === s.active;
+    const body = ins.groups
+      ? `<div class="byte-table">${ins.groups.map((g, gi) => `<div class="byte-row${gi === 0 ? " first" : ""}${g.hit ? " hit" : ""}">
+          <span class="boff">${g.off}</span>
+          <span class="bparts">${g.parts.map((p) => `<span class="chip ${p.role}">0x${p.hex}</span>`).join("")}</span>
+          <span class="blabel">${esc(g.label)}</span>
+        </div>`).join("")}</div>`
+      : `<div class="chipwrap">${ins.bytes.map((x) => `<span class="chip ${x.role}">0x${x.hex}</span>`).join("")}<span class="tex">${esc(ins.text)}</span></div>`;
+    const note = ins.note ? `<div class="byte-note">${esc(model.note)} · <b>javap</b> shows absolute targets: 1 + relative</div>` : "";
+    return `<div class="brow${on ? " active" : ""}${ins.groups ? " brow-group" : ""}">
+      <span class="off">${ins.off}</span>
+      <div class="byte-body">${body}</div>
+    </div>${note}`;
+  }).join("");
+}
+
+// 表内 rel 是相对偏移，这里 +1（操作码在 offset 1）换算成 javap 的绝对目标。
+// 命中行只在「还没返回」时高亮；最后一步统一显示 done。
+function renderTable(s) {
+  $("table-hint").textContent = model.near ? "0 .. 2" : "3 sorted keys";
+  const rows = model.cases.map((c) => {
+    const on = !s.returned && !model.isDefault && c.key === model.input;
+    return `<div class="tbl-row${on ? " match" : ""}">
+      <span class="key">case ${c.key}</span>
+      <span class="rel">+${c.rel}</span>
+      <span class="target">${c.target}</span>
+      <span class="tex">1 + ${c.rel} = ${c.target}</span>
+    </div>`;
+  }).join("");
+  const defOn = !s.returned && model.isDefault;
+  const defRow = `<div class="tbl-row${defOn ? " match" : ""}">
+      <span class="key">default</span>
+      <span class="rel">+${model.def.rel}</span>
+      <span class="target">${model.def.target}</span>
+      <span class="tex">1 + ${model.def.rel} = ${model.def.target}</span>
+    </div>`;
+  const note = s.returned
+    ? `done · returned <b>${model.match.ret}</b>`
+    : `i = <b>${model.input}</b> → ${model.isDefault ? "no matching key → default" : "case " + model.input + " → offset " + model.match.target}`;
+  $("table").innerHTML = `<div class="table-head">
+      <span>key</span><span>relative</span><span>target</span><span>note</span>
+    </div>${rows}${defRow}<div class="tbl-note">${note}</div>`;
+}
+
+// 栈在 CSS 里用 column-reverse，所以 unit 0 显示在底部，新压入的值向上增长。
+function renderFrame(s) {
+  const stateText = s.returned ? "returned" : "running";
+  $("frame-state").textContent = stateText;
+  $("frame-state").className = `hint ${stateText}`;
+
+  const locals = s.locals.map((l, idx) => `<div class="local">
+    <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
+    <div class="lval">${esc(l.value)}</div>
+    <div class="lslot">slot ${idx}</div>
+  </div>`).join("");
+
+  const cells = [];
+  for (let u = 0; u < model.maxDepth; u++) {
+    const val = s.stack[u];
+    cells.push(val
+      ? `<div class="unitrow"><span class="unitlabel">unit ${u}</span><div class="cell filled${val.fresh ? " fresh" : ""}">${esc(val.text)}</div></div>`
+      : `<div class="unitrow"><span class="unitlabel">unit ${u}</span><div class="cell"></div></div>`);
+  }
+
+  $("frame").innerHTML = `
+    <div class="frame-head">
+      <span class="mname">${esc(model.title)}</span>
+      <span class="state ${s.returned ? "returned" : "running"}">${stateText}</span>
+    </div>
+    <div class="frame-body">
+      <div class="frame-col">
+        <div class="sublabel">local variable table</div>
+        <div class="locals">${locals}</div>
+      </div>
+      <div class="frame-col stack-col">
+        <div class="sublabel">operand stack</div>
+        <div class="stack">${cells.join("")}</div>
+        <div class="depth">depth ${s.stack.length} / ${model.maxDepth}</div>
+      </div>
+    </div>`;
+}
+
+// 统一重画所有面板；最后一步或自动播放中禁用 Step / Run。
+function render() {
+  const s = view(state.step);
+  document.querySelectorAll('[role="tablist"] button[data-method]').forEach((btn) => {
+    const on = btn.dataset.method === state.method;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-selected", String(on));
+  });
+  renderValues();
+  renderSource(s);
+  renderInsns(s);
+  renderBytes(s);
+  renderTable(s);
+  renderFrame(s);
+  $("progress").textContent = `step ${state.step} / ${lastStep()}`;
+  $("description").innerHTML = s.returned
+    ? `<span class="done">done</span> · ${esc(s.desc)}`
+    : `<span class="k">${esc(model.method)}</span> · ${esc(s.desc)}`;
+  stepBtn.disabled = state.step >= lastStep() || state.timer !== null;
+  runBtn.disabled = state.step >= lastStep() || state.timer !== null;
+}
+
+/* 控制流：step 单步；run 每 800ms 走一步；stop 清 timer 并重画；reset 回到 step 0。
+ * stop() 里也会 render()，因为按钮状态依赖 timer 是否为 null。 */
+function step() {
+  if (state.step >= lastStep()) return;
+  state.step += 1;
+  render();
+  if (state.step >= lastStep()) stop();
+}
+
+function run() {
+  if (state.timer !== null || state.step >= lastStep()) return;
+  state.timer = setInterval(() => {
+    if (state.step >= lastStep()) { stop(); return; }
+    state.step += 1;
+    render();
+    if (state.step >= lastStep()) stop();
+  }, 800);
+  render();
+}
+
+function stop() {
+  if (state.timer !== null) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+  render();
+}
+
+function reset() {
+  stop();
+  state.step = 0;
+  render();
+}
+
+// 切换方法/取值都会重建 model 并把 step 归零：snaps 里已经算好了命中结果，
+// 不能只改 state.i / state.method 而不重建。
+function switchMethod(method) {
+  if (!VALUES[method]) return;
+  stop();
+  state.method = method;
+  state.i = VALUES[method][0];
+  state.step = 0;
+  model = BUILDERS[method]();
+  render();
+}
+
+function switchValue(v) {
+  if (!VALUES[state.method].includes(v)) return;
+  stop();
+  state.i = v;
+  state.step = 0;
+  model = BUILDERS[state.method]();
+  render();
+}
+
+document.querySelectorAll('[role="tablist"] button[data-method]').forEach((btn) => {
+  btn.addEventListener("click", () => switchMethod(btn.dataset.method));
+});
+$("values").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-value]");
+  if (btn) switchValue(Number(btn.dataset.value));
+});
+stepBtn.addEventListener("click", step);
+runBtn.addEventListener("click", run);
+$("reset").addEventListener("click", reset);
+
+// 键盘快捷键；按钮聚焦时直接返回，避免空格/回车同时触发按键处理和按钮 click。
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
+  else if (e.key === "r" || e.key === "R") reset();
+  else if (e.key === "1") switchMethod("chooseNear");
+  else if (e.key === "2") switchMethod("chooseFar");
+});
+
+/**
+ * 深链初始化：?method=chooseNear|chooseFar&i=<VALUES 中的值>&step=0..4
+ * 文章 09 里的示例链接靠这里生效；非法 method/i 会被忽略（回退到默认值），
+ * step 被钳制到 [0, lastStep]。VALUES 是 method 和 i 的唯一白名单。
+ */
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const m = q.get("method");
+  if (m && VALUES[m]) state.method = m;
+  const rawI = Number.parseInt(q.get("i") || "", 10);
+  if (VALUES[state.method].includes(rawI)) state.i = rawI;
+  model = BUILDERS[state.method]();
+  const rawStep = Number.parseInt(q.get("step") || "", 10);
+  if (Number.isFinite(rawStep)) state.step = Math.max(0, Math.min(rawStep, lastStep()));
+  render();
+}
+
+initFromQuery();
+</script>
+</body>
+</html>
