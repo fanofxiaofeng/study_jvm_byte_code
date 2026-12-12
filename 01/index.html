@@ -123,8 +123,8 @@
   </header>
 
   <section class="controls" aria-label="controls">
-    <label class="field">a <input id="a" type="number" value="1" step="1" inputmode="numeric"></label>
-    <label class="field">b <input id="b" type="number" value="2" step="1" inputmode="numeric"></label>
+    <label class="field">a <input id="a" type="number" value="7" step="1" inputmode="numeric"></label>
+    <label class="field">b <input id="b" type="number" value="8" step="1" inputmode="numeric"></label>
     <button id="apply" class="btn">Apply</button>
     <div class="spacer"></div>
     <button id="step" class="btn primary">Step ▶</button>
@@ -194,7 +194,7 @@
 const INT_MIN = -2147483648;
 const INT_MAX = 2147483647;
 
-const state = { a: 1, b: 2, step: 0, timer: null };
+const state = { a: 7, b: 8, step: 0, timer: null };
 // `timer` is null when idle; otherwise it is the interval id for Run.
 let model = buildModel(state.a, state.b);
 
@@ -452,8 +452,8 @@ function reset() {
 
 // Apply the a/b inputs, clamp them to int, and restart at step 0.
 function apply() {
-  state.a = normalizeInt(aInput.value, 1);
-  state.b = normalizeInt(bInput.value, 2);
+  state.a = normalizeInt(aInput.value, 7);
+  state.b = normalizeInt(bInput.value, 8);
   aInput.value = String(state.a);
   bInput.value = String(state.b);
   stop();
@@ -486,13 +486,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Deep links: ?a=7&b=8&step=3
-// Invalid/missing values fall back to a=1, b=2, step=0; step is clamped.
+// Invalid/missing values fall back to a=7, b=8, step=0; step is clamped.
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
   const a = q.get("a");
   const b = q.get("b");
-  if (a !== null) state.a = normalizeInt(a, 1);
-  if (b !== null) state.b = normalizeInt(b, 2);
+  if (a !== null) state.a = normalizeInt(a, 7);
+  if (b !== null) state.b = normalizeInt(b, 8);
   aInput.value = String(state.a);
   bInput.value = String(state.b);
   model = buildModel(state.a, state.b);
