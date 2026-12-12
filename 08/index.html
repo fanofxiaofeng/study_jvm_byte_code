@@ -481,7 +481,7 @@ function renderBytes(s) {
     const on = i === s.active;
     const chips = ins.bytes.map((b, k) => {
       const role = ins.roles[k] === "opcode" ? "opcode" : "operand";
-      return `<span class="chip ${role}">${b}</span>`;
+      return `<span class="chip ${role}">0x${b}</span>`;
     }).join("");
     return `<div class="brow${on ? " active" : ""}">
       <span class="off">${ins.off}</span>
