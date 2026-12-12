@@ -108,6 +108,8 @@
   .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
   .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
   .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
+  .local.empty { border-style: dashed; background: #fafbfc; min-height: 46px; display: flex; align-items: center; justify-content: center; }
+  .local.empty .lslot { margin-top: 0; font-size: 10px; }
   .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 110px; }
   .unitrow { display: flex; align-items: center; gap: 7px; }
   .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
@@ -134,6 +136,8 @@
   @media (max-width: 560px) {
     .progress { width: 100%; }
     .spacer { display: none; }
+    .insn { grid-template-columns: 40px minmax(0, 1fr); row-gap: 2px; }
+    .insn .detail { grid-column: 2; text-align: left; }
   }
 </style>
 </head>
@@ -174,7 +178,7 @@
         <div id="insns" class="insns"></div>
       </section>
       <section class="card" data-order="6">
-        <div class="card-head"><h2>constant pool</h2><span class="hint">#7 – #11</span></div>
+        <div class="card-head"><h2>constant pool</h2><span class="hint" id="cp-hint"></span></div>
         <div id="cp" class="cp"></div>
       </section>
     </div>
@@ -210,22 +214,22 @@ function snap(active, stack, locals, heap, desc, line, returned = false) {
 
 function createBufferMode() {
   const insns = [
-    { off: 0, text: "bipush 100", detail: "push 100", bytes: ["10", "64"], roles: ["opcode", "operand"], cp: null },
-    { off: 2, text: "istore_2", detail: "bufsz = 100", bytes: ["3d"], roles: ["opcode"], cp: null },
-    { off: 3, text: "bipush 12", detail: "push 12", bytes: ["10", "0c"], roles: ["opcode", "operand"], cp: null },
-    { off: 5, text: "istore_3", detail: "value = 12", bytes: ["3e"], roles: ["opcode"], cp: null },
+    { off: 0, text: "bipush 100", detail: "push int constant 100 (bufsz)", bytes: ["10", "64"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "istore_2", detail: "store bufsz in local variable 2", bytes: ["3d"], roles: ["opcode"], cp: null },
+    { off: 3, text: "bipush 12", detail: "push int constant 12 (value)", bytes: ["10", "0c"], roles: ["opcode", "operand"], cp: null },
+    { off: 5, text: "istore_3", detail: "store value in local variable 3", bytes: ["3e"], roles: ["opcode"], cp: null },
     { off: 6, text: "iload_2", detail: "push bufsz", bytes: ["1c"], roles: ["opcode"], cp: null },
-    { off: 7, text: "newarray int", detail: "atype 10 = int", bytes: ["bc", "0a"], roles: ["opcode", "operand"], cp: null },
-    { off: 9, text: "astore_1", detail: "buffer = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 7, text: "newarray int", detail: "create int array of that length", bytes: ["bc", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 9, text: "astore_1", detail: "store new array in buffer", bytes: ["4b"], roles: ["opcode"], cp: null },
     { off: 10, text: "aload_1", detail: "push buffer", bytes: ["2a"], roles: ["opcode"], cp: null },
-    { off: 11, text: "bipush 10", detail: "push index 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 11, text: "bipush 10", detail: "push int constant 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
     { off: 13, text: "iload_3", detail: "push value", bytes: ["1d"], roles: ["opcode"], cp: null },
-    { off: 14, text: "iastore", detail: "buffer[10] = 12", bytes: ["4f"], roles: ["opcode"], cp: null },
+    { off: 14, text: "iastore", detail: "store value at buffer[10]", bytes: ["4f"], roles: ["opcode"], cp: null },
     { off: 15, text: "aload_1", detail: "push buffer", bytes: ["2a"], roles: ["opcode"], cp: null },
-    { off: 16, text: "bipush 11", detail: "push index 11", bytes: ["10", "0b"], roles: ["opcode", "operand"], cp: null },
-    { off: 18, text: "iaload", detail: "push buffer[11]", bytes: ["2e"], roles: ["opcode"], cp: null },
-    { off: 19, text: "istore_3", detail: "value = 0", bytes: ["3e"], roles: ["opcode"], cp: null },
-    { off: 20, text: "return", detail: "pop frame", bytes: ["b1"], roles: ["opcode"], cp: null }
+    { off: 16, text: "bipush 11", detail: "push int constant 11", bytes: ["10", "0b"], roles: ["opcode", "operand"], cp: null },
+    { off: 18, text: "iaload", detail: "push value at buffer[11]", bytes: ["2e"], roles: ["opcode"], cp: null },
+    { off: 19, text: "istore_3", detail: "store it in value", bytes: ["3e"], roles: ["opcode"], cp: null },
+    { off: 20, text: "return", detail: "", bytes: ["b1"], roles: ["opcode"], cp: null }
   ];
 
   const L = (buffer, bufsz, value) => [
@@ -280,18 +284,18 @@ function createBufferMode() {
 
 function createThreadArrayMode() {
   const insns = [
-    { off: 0, text: "bipush 10", detail: "push 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
-    { off: 2, text: "istore_2", detail: "count = 10", bytes: ["3d"], roles: ["opcode"], cp: null },
-    { off: 3, text: "iload_2", detail: "push count", bytes: ["1c"], roles: ["opcode"], cp: null },
-    { off: 4, text: "anewarray #7", detail: "Thread[10]", bytes: ["bd", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
-    { off: 7, text: "astore_1", detail: "threads = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
-    { off: 8, text: "aload_1", detail: "push threads", bytes: ["2a"], roles: ["opcode"], cp: null },
-    { off: 9, text: "iconst_0", detail: "push index 0", bytes: ["03"], roles: ["opcode"], cp: null },
-    { off: 10, text: "new #7", detail: "Thread@2", bytes: ["bb", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
-    { off: 13, text: "dup", detail: "copy ref", bytes: ["59"], roles: ["opcode"], cp: null },
-    { off: 14, text: "invokespecial #9", detail: "Thread.<init>", bytes: ["b7", "00", "09"], roles: ["opcode", "hi", "lo"], cp: 9 },
-    { off: 17, text: "aastore", detail: "threads[0] = Thread@2", bytes: ["53"], roles: ["opcode"], cp: null },
-    { off: 18, text: "return", detail: "pop frame", bytes: ["b1"], roles: ["opcode"], cp: null }
+    { off: 0, text: "bipush 10", detail: "push int constant 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "istore_2", detail: "initialize count to that", bytes: ["3d"], roles: ["opcode"], cp: null },
+    { off: 3, text: "iload_2", detail: "push count, used by anewarray", bytes: ["1c"], roles: ["opcode"], cp: null },
+    { off: 4, text: "anewarray #7", detail: "create array of class Thread", bytes: ["bd", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+    { off: 7, text: "astore_1", detail: "store new array in threads", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 8, text: "aload_1", detail: "push value of threads", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 9, text: "iconst_0", detail: "push int constant 0", bytes: ["03"], roles: ["opcode"], cp: null },
+    { off: 10, text: "new #7", detail: "create instance of class Thread", bytes: ["bb", "00", "07"], roles: ["opcode", "hi", "lo"], cp: 7 },
+    { off: 13, text: "dup", detail: "make duplicate reference", bytes: ["59"], roles: ["opcode"], cp: null },
+    { off: 14, text: "invokespecial #9", detail: "for Thread's constructor", bytes: ["b7", "00", "09"], roles: ["opcode", "hi", "lo"], cp: 9 },
+    { off: 17, text: "aastore", detail: "store new Thread in array at 0", bytes: ["53"], roles: ["opcode"], cp: null },
+    { off: 18, text: "return", detail: "", bytes: ["b1"], roles: ["opcode"], cp: null }
   ];
 
   const L = (threads, count) => [
@@ -344,12 +348,12 @@ function createThreadArrayMode() {
 
 function create3DArrayMode() {
   const insns = [
-    { off: 0, text: "bipush 10", detail: "dim 1 = 10", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
-    { off: 2, text: "iconst_5", detail: "dim 2 = 5", bytes: ["08"], roles: ["opcode"], cp: null },
-    { off: 3, text: "multianewarray #10, 2", detail: "class [[[I", bytes: ["c5", "00", "0a", "02"], roles: ["opcode", "hi", "lo", "operand"], cp: 10 },
-    { off: 7, text: "astore_1", detail: "grid = ref", bytes: ["4b"], roles: ["opcode"], cp: null },
-    { off: 8, text: "aload_1", detail: "push grid", bytes: ["2a"], roles: ["opcode"], cp: null },
-    { off: 9, text: "areturn", detail: "return ref", bytes: ["b0"], roles: ["opcode"], cp: null }
+    { off: 0, text: "bipush 10", detail: "push int 10 (dimension one)", bytes: ["10", "0a"], roles: ["opcode", "operand"], cp: null },
+    { off: 2, text: "iconst_5", detail: "push int 5 (dimension two)", bytes: ["08"], roles: ["opcode"], cp: null },
+    { off: 3, text: "multianewarray #10, 2", detail: "class [[[I; create first 2 dims", bytes: ["c5", "00", "0a", "02"], roles: ["opcode", "hi", "lo", "operand"], cp: 10 },
+    { off: 7, text: "astore_1", detail: "store new array in grid", bytes: ["4b"], roles: ["opcode"], cp: null },
+    { off: 8, text: "aload_1", detail: "prepare to return it", bytes: ["2a"], roles: ["opcode"], cp: null },
+    { off: 9, text: "areturn", detail: "", bytes: ["b0"], roles: ["opcode"], cp: null }
   ];
 
   const L0 = [sl("this", "ref", "ref"), sl("grid", "ref", "—")];
@@ -470,6 +474,11 @@ function renderBytes(s) {
 }
 
 function renderCp(s) {
+  const hint = model.cp.length
+    ? `#${model.cp[0].index} – #${model.cp[model.cp.length - 1].index}`
+    : "none";
+  $("cp-hint").textContent = hint;
+
   const active = s.active >= 0 ? model.insns[s.active].cp : null;
   if (!model.cp.length) {
     $("cp").innerHTML = `<div class="cp-note">${esc(model.cpNote)}</div>`;
@@ -545,11 +554,16 @@ function renderFrame(s) {
   frameState.textContent = stateText;
   frameState.className = `hint ${stateText}`;
 
-  const locals = s.locals.map((l, i) => `<div class="local">
+  const locals = s.locals.map((l, i) => {
+    if (l.value === "—") {
+      return `<div class="local empty"><div class="lslot">slot ${i}</div></div>`;
+    }
+    return `<div class="local">
     <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
     <div class="lval">${esc(l.value)}</div>
     <div class="lslot">slot ${i}</div>
-  </div>`).join("");
+  </div>`;
+  }).join("");
 
   const cells = [];
   for (let u = 0; u < model.maxDepth; u++) {
