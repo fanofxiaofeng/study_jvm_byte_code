@@ -258,6 +258,7 @@ function createBufferMode() {
     insns,
     cp: [],
     cpNote: "newarray int takes atype 10 in the instruction; no constant-pool access.",
+    doneDesc: "Frame popped: buffer[10] = 12, buffer[11] = 0.",
     snaps: [
       snap(-1, [], L("—", "—", "—"), none, "Frame pushed: this in slot 0; buffer, bufsz, value are not assigned yet.", 1),
       snap(0, [sv("100", "int", true)], L("—", "—", "—"), none, "bipush 100: push the array length.", 3),
@@ -275,7 +276,7 @@ function createBufferMode() {
       snap(12, [sv("ref", "ref"), sv("11", "int", true)], L("ref", "100", "12"), arr(10, null), "bipush 11: push the index 11.", 7),
       snap(13, [sv("0", "int", true)], L("ref", "100", "12"), arr(10, 11), "iaload: pop arrayref and index; push buffer[11] (0).", 7),
       snap(14, [], L("ref", "100", "0"), arr(10, 11), "istore_3: store 0 into value (slot 3).", 7),
-      snap(15, [], L("ref", "100", "0"), arr(10, 11), "return: frame popped; buffer[10] = 12, buffer[11] = 0.", 8, true)
+      snap(15, [], L("ref", "100", "0"), arr(10, 11), "return: pop the frame; buffer[10] = 12, buffer[11] = 0.", 8, true)
     ]
   };
 }
@@ -326,6 +327,7 @@ function createThreadArrayMode() {
       { index: 9, tag: "Methodref", value: "#7.#3 → Thread.<init>:()V" }
     ],
     cpNote: "",
+    doneDesc: "Frame popped: threads[0] points to Thread@2.",
     snaps: [
       snap(-1, [], L("—", "—"), none, "Frame pushed: this in slot 0; threads and count are not assigned yet.", 1),
       snap(0, [sv("10", "int", true)], L("—", "—"), none, "bipush 10: push the array length.", 3),
@@ -339,7 +341,7 @@ function createThreadArrayMode() {
       snap(8, [sv("ref", "ref"), sv("0", "int"), sv("Thread@2", "ref"), sv("Thread@2", "ref", true)], L("ref", "10"), arr(empty, null, true, false), "dup: duplicate the ref for the constructor call.", 5),
       snap(9, [sv("ref", "ref"), sv("0", "int"), sv("Thread@2", "ref", true)], L("ref", "10"), arr(empty, null, true, true), "invokespecial Thread.<init>: consume one ref as this.", 5),
       snap(10, [], L("ref", "10"), arr(["Thread@2", ...empty.slice(1)], 0, true, true), "aastore: pop arrayref, index 0, and the Thread ref; store it at threads[0].", 5),
-      snap(11, [], L("ref", "10"), arr(["Thread@2", ...empty.slice(1)], 0, true, true), "return: frame popped; threads[0] points to Thread@2.", 6, true)
+      snap(11, [], L("ref", "10"), arr(["Thread@2", ...empty.slice(1)], 0, true, true), "return: pop the frame; threads[0] points to Thread@2.", 6, true)
     ]
   };
 }
@@ -376,6 +378,7 @@ function create3DArrayMode() {
       { index: 11, tag: "Utf8", value: "[[[I" }
     ],
     cpNote: "",
+    doneDesc: "Frame popped: the int[10][5][] reference is returned to the caller.",
     snaps: [
       snap(-1, [], L0, { kind: "none" }, "Frame pushed: this in slot 0; grid is not assigned yet.", 1),
       snap(0, [sv("10", "int", true)], L0, { kind: "none" }, "bipush 10: push the first dimension.", 3),
@@ -383,7 +386,7 @@ function create3DArrayMode() {
       snap(2, [sv("ref", "ref", true)], L0, { kind: "grid", dims: [10, 5] }, "multianewarray [[[I, dim 2: pop both counts; allocate int[10][5][]; the third dimension is null.", 3),
       snap(3, [], L1, { kind: "grid", dims: [10, 5] }, "astore_1: store the array ref into grid (slot 1).", 3),
       snap(4, [sv("ref", "ref", true)], L1, { kind: "grid", dims: [10, 5] }, "aload_1: push grid.", 4),
-      snap(5, [], L1, { kind: "grid", dims: [10, 5] }, "areturn: return the array ref; frame popped.", 4, true)
+      snap(5, [], L1, { kind: "grid", dims: [10, 5] }, "areturn: return the array ref and pop the frame.", 4, true)
     ]
   };
 }
@@ -411,9 +414,24 @@ function esc(s) {
 
 function lastStep() { return model.snaps.length - 1; }
 
+/* 每一屏展示「即将执行」的那条指令执行前的状态：
+   snaps[k] 是第 k-1 条指令执行完后的状态（snaps[0] 是刚入帧），
+   所以栈/局部变量/堆取 snaps[step]，指令、说明和源码行取 snaps[step+1]。
+   最后一屏是全部执行完的状态，没有待执行指令。 */
+function view(step) {
+  const last = model.snaps.length - 1;
+  if (step >= last) {
+    return { ...model.snaps[last], active: -1, desc: model.doneDesc, returned: true };
+  }
+  const before = model.snaps[step];
+  const next = model.snaps[step + 1];
+  const desc = step === 0 ? `${before.desc} ${next.desc}` : next.desc;
+  return { ...before, active: step, desc, line: next.line, returned: false };
+}
+
 function render() {
   model = BUILDERS[state.method]();
-  const s = model.snaps[state.step];
+  const s = view(state.step);
 
   document.querySelectorAll(".seg button").forEach((b) => {
     const on = b.dataset.method === state.method;
