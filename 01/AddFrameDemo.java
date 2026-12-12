@@ -130,7 +130,7 @@ public class AddFrameDemo {
                 "add-step3-iadd.png",
                 "add-step4-ireturn.png"
         };
-        List<Snapshot> steps = buildSnapshots(1, 2);
+        List<Snapshot> steps = buildSnapshots(7, 8);
         for (int i = 0; i < names.length; i++) {
             FrameView view = new FrameView();
             view.setSnapshot(steps.get(i));
@@ -166,8 +166,8 @@ public class AddFrameDemo {
         control.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         // ---------- row 0: the two arguments passed by Demo.main ----------
-        aSpinner = new JSpinner(new SpinnerNumberModel(1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1));
-        bSpinner = new JSpinner(new SpinnerNumberModel(2, Integer.MIN_VALUE, Integer.MAX_VALUE, 1));
+        aSpinner = new JSpinner(new SpinnerNumberModel(7, Integer.MIN_VALUE, Integer.MAX_VALUE, 1));
+        bSpinner = new JSpinner(new SpinnerNumberModel(8, Integer.MIN_VALUE, Integer.MAX_VALUE, 1));
         for (JSpinner spinner : new JSpinner[]{aSpinner, bSpinner}) {
             // plain digits, no grouping separators; wide enough for a 10-digit int
             spinner.setEditor(new JSpinner.NumberEditor(spinner, "0"));
