@@ -218,6 +218,10 @@
  * 改任何数字前，先核对 09/SwitchDemo.java、JDK 21 的 javap -c 输出，
  * 以及 class 文件里的字节：cases/def 的 rel 与 target、snaps 的 nextOff、
  * switchGroups 的字节区间是联动的，不能只改一处。
+ *
+ * insns = javap -c 的完整清单（所有 case 的分支体都列出，offset 固定），
+ *        高亮靠 snaps[].nextOff 与 insns[].off 匹配，只有执行到的那条亮；
+ * bytes 面板只取带 groups 的 switch 指令做字段级展开，高亮同样用 off 匹配。
  * ============================================================ */
 
 // sv = stack value；sl = local variable；b = 一个十六进制字节（role 决定配色）。
@@ -230,6 +234,15 @@ const b = (hex, role = "field") => ({ hex, role });
 // 修改这里要同步文章 09 的「配套 demo」一节，以及下面 cases / def 里的命中规则。
 const VALUES = { chooseNear: [0, 1, 2, 3], chooseFar: [-100, 0, 100, 7] };
 const DEFAULTS = { chooseNear: 3, chooseFar: 7 };
+
+// iconst_* 的助记符与单字节操作码。ret 只可能是 -1 / 0 / 1 / 2
+// （chooseNear 的 case 2 返回 2，完整字节码清单需要 iconst_2 = 0x05）。
+const ICONST = {
+  "-1": { text: "iconst_m1", byte: "02" },
+  "0": { text: "iconst_0", byte: "03" },
+  "1": { text: "iconst_1", byte: "04" },
+  "2": { text: "iconst_2", byte: "05" }
+};
 
 // int 按 32 位补码转成 8 位十六进制，再拆成 4 个字节。
 // >>> 0 很关键：负数 key（如 -100 -> ff ff ff 9c）才不会多出前导 f。
@@ -305,11 +318,13 @@ function buildModel(method, i) {
         ])
       ];
 
-  // 只展示实际走到的 iconst_*：0 -> 0x03，1 -> 0x04，-1 -> 0x02 (iconst_m1)。
-  const iconText = match.ret === 0 ? "iconst_0" : match.ret === 1 ? "iconst_1" : "iconst_m1";
-  const iconByte = match.ret === 0 ? "03" : match.ret === 1 ? "04" : "02";
-
-  // 只列出实际执行的 4 条指令；未命中的分支不显示，所以后两条的 offset 随 match.target 变化。
+  // bytecode 面板展示 javap -c 的完整指令清单（不是只列命中路径）：
+  // 每个分支体都是 iconst_* + ireturn 两条，offset 固定，不随命中项变化——
+  // 这样切换 i 时读者看到的是「跳到不同目标」，而不是「字节码变了」。
+  // 分支按 target 排序（case 在前、default 最后），与 javap / 文章清单一致。
+  // 维护注意：这里把 cases + def 全部展开，grep "match.ret" 不再决定面板内容；
+  // 增删 case 只要改 cases/def，面板会自动同步，但要同步核对 snaps 的 nextOff。
+  const branches = [...cases, def].sort((a, b) => a.target - b.target);
   const insns = [
     { off: 0, text: "iload_1", detail: near ? "Push local variable 1 (argument i)" : "Push argument i", bytes: [b("1b", "opcode")] },
     {
@@ -319,8 +334,13 @@ function buildModel(method, i) {
       groups: switchGroups,
       note: true
     },
-    { off: match.target, text: iconText, detail: "push int constant " + match.ret, bytes: [b(iconByte, "opcode")] },
-    { off: match.target + 1, text: "ireturn", detail: "return int value", bytes: [b("ac", "opcode")] }
+    ...branches.flatMap((br) => {
+      const ic = ICONST[String(br.ret)];
+      return [
+        { off: br.target, text: ic.text, detail: "push int constant " + br.ret, bytes: [b(ic.byte, "opcode")] },
+        { off: br.target + 1, text: "ireturn", detail: "return int value", bytes: [b("ac", "opcode")] }
+      ];
+    })
   ];
 
   // 源码行数组；上面 case/def 的 line 就是这里的 1-based 下标。
@@ -444,11 +464,15 @@ function renderInsns(s) {
   }).join("");
 }
 
-// 有 ins.groups 的是 switch 指令，按字段分行；其余指令直接显示单字节操作码。
+// bytes 面板只聚焦 switch 指令自身的字节分解（padding + 跳转表）——那才是它的价值所在。
+// 其余 iconst_/ireturn 的单字节已由 bytecode 面板完整展示，重复只会把面板拉长。
+// 注意：这里过滤掉了绝大多数指令，所以高亮必须用 off === s.nextOff 匹配，
+// 不能像 renderInsns 那样用 insns 下标（下标会因过滤而错位）。
 // g.hit / p.role=hit 决定哪一行、哪个字段高亮。
 function renderBytes(s) {
-  $("bytes").innerHTML = model.insns.map((ins, idx) => {
-    const on = idx === s.active;
+  const switchInsns = model.insns.filter((ins) => ins.groups);
+  $("bytes").innerHTML = switchInsns.map((ins) => {
+    const on = ins.off === s.nextOff;
     const body = ins.groups
       ? `<div class="byte-table">${ins.groups.map((g, gi) => `<div class="byte-row${gi === 0 ? " first" : ""}${g.hit ? " hit" : ""}">
           <span class="boff">${g.off}</span>
