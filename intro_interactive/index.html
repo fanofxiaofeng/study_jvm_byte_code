@@ -100,35 +100,52 @@
   .cprow.hit { background: var(--green-soft); }
   .cprow .idx { width: 34px; text-align: right; }
   .cprow .val { color: var(--muted); }
+  .cprow.gap { padding-top: 1px; padding-bottom: 1px; color: #b0b8c4; cursor: pointer; }
+  .cprow.gap .idx { color: #b0b8c4; }
+  .cprow.gap .val { color: #b0b8c4; font-size: 11px; }
+  .cprow.gap:hover { color: var(--muted); }
 
   /* ---- frame ---- */
-  .frame-body { padding: 10px 12px 12px; }
-  .frame-state { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); margin-bottom: 8px; }
+  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 184px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
+  .frame-state { grid-column: 1 / -1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
   .frame-state.returned { background: var(--green-soft); color: var(--green); }
-  .locals { display: flex; flex-direction: column; gap: 4px; }
-  .local { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: #fbfcfe; }
-  .local .slot { font-family: var(--mono); font-size: 11px; width: 34px; text-align: right; }
-  .local .lname { font-family: var(--mono); font-size: 12.5px; font-weight: 700; width: 40px; }
-  .local .ltype { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: 1; }
-  .local .lval { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--blue); }
-  .local.tall { padding-top: 10px; padding-bottom: 10px; }
+  .frame-body .locals,
+  .frame-body .stackpanel,
+  .frame-body .nums { transition: opacity 240ms ease, filter 240ms ease; }
+  .frame-body.returned .locals,
+  .frame-body.returned .stackpanel,
+  .frame-body.returned .nums { opacity: .38; filter: grayscale(1) blur(.4px); }
+  .locals { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(var(--slots, 3), minmax(74px, 110px)); gap: 4px; justify-content: start; overflow-x: auto; padding: 4px 0 2px; }
+  .local { position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 2px 6px; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fbfcfe; }
+  .local .slot { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .local .lname { font-family: var(--mono); font-size: 12.5px; font-weight: 700; }
+  .local .ltype { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .local .lval { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--blue); flex: 1 0 100%; }
+  .local.pair { background: #f5f9ff; border-color: #c9dcf5; }
+  .local.pair::before { content: ""; position: absolute; top: -3px; left: 0; right: 0; height: 2px; background: var(--blue); }
+  .local.pair-start::before { right: -5px; }
+  .local.pair-end::before { left: -5px; }
+  .local.pair-end .lval { color: var(--muted); font-weight: 400; }
   .local.reading { animation: read var(--fx-copy) ease-out; }
   @keyframes read {
     0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
     30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
     100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
   }
-  .stackhead { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+  .stackpanel { grid-column: 2; grid-row: 2; min-width: 0; }
+  .stackhead { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0 0 6px; }
   .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
-  .stackwrap { display: flex; gap: 6px; align-items: flex-end; }
+  .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
   .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
   .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
   .tick:hover { color: var(--blue); }
-  .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
   .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #c9dcf5; background: #f5f9ff; border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
-  .scard.wide { height: 52px; }
-  .scard .v { font-weight: 700; color: var(--blue); }
-  .scard .t { font-size: 10.5px; color: var(--muted); }
+  .scard.wide { height: 52px; flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .scard.wide .v { flex: 1 0 100%; }
+  .scard.wide .t { flex: 1 0 100%; text-align: right; }
+  .scard .v { font-weight: 700; color: var(--blue); flex: 0 0 auto; }
+  .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scard.landed { animation: land var(--fx-land) ease-out; }
   @keyframes land {
     0% { box-shadow: 0 0 0 0 rgba(21,101,192,.45); transform: scale(.96); }
@@ -136,7 +153,7 @@
     100% { box-shadow: 0 0 0 0 rgba(21,101,192,0); transform: scale(1); }
   }
   .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
-  .nums { display: flex; gap: 12px; margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+  .nums { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 12px; margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-wrap: wrap; }
   .nums b { color: var(--ink); }
 
   /* ---- fx layer ---- */
@@ -156,6 +173,10 @@
   .fx-tip.cp { color: var(--green); border-color: var(--green); }
   .fx-expr { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #3d2c00; background: var(--amber-soft); border: 1px solid #e0a800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
 
+  @media (max-width: 1080px) {
+    .frame-body { grid-template-columns: 1fr; }
+    .frame-state, .locals, .stackpanel, .nums { grid-column: 1; grid-row: auto; }
+  }
   @media (max-width: 900px) {
     .grid { grid-template-columns: 1fr; }
   }
@@ -220,10 +241,12 @@
         <div class="frame-body">
           <span class="frame-state" id="frame-state">running</span>
           <div class="locals" id="locals"></div>
-          <div class="stackhead"><span>operand stack (bottom → top)</span><span id="depth">depth = 0 / 2</span></div>
-          <div class="stackwrap">
-            <div class="rail" id="rail"></div>
-            <div class="stack" id="stack"></div>
+          <div class="stackpanel">
+            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span>stack depth marks</span><span id="depth">depth = 0 / 2</span></div>
+            <div class="stackwrap">
+              <div class="rail" id="rail"></div>
+              <div class="stack" id="stack"></div>
+            </div>
           </div>
           <div class="nums" id="nums"></div>
         </div>
@@ -293,9 +316,9 @@ function buildModel() {
         { off: 3, hex: ["ac"], text: "ireturn", desc: "pop the return value, frame ends", kind: "return", line: 3 }
       ],
       locals: [
-        { slots: "0", slot: 0, name: "this", type: "Introduction", val: "ref" },
-        { slots: "1", slot: 1, name: "a", type: "int", val: String(a) },
-        { slots: "2", slot: 2, name: "b", type: "int", val: String(b) }
+        { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" },
+        { slots: "1", slot: 1, name: "a", type: "int", short: "int", val: String(a) },
+        { slots: "2", slot: 2, name: "b", type: "int", short: "int", val: String(b) }
       ],
       steps: [
         { next: 0, stack: [], state: "running", line: 3,
@@ -321,14 +344,15 @@ function buildModel() {
       insns: [
         { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "push the int argument a", kind: "load", line: 7 },
         { off: 1, hex: ["85"], text: "i2l", desc: "widen int to long: 1 unit becomes 2", kind: "conv", line: 7 },
-        { off: 2, hex: ["1f"], text: "lload_", slot: 2, desc: "push the long argument b starting at slot 2", kind: "load", line: 7 },
+        { off: 2, hex: ["1f"], text: "lload_", slot: 2, group: "b", desc: "push the long argument b starting at slot 2", kind: "load", line: 7 },
         { off: 3, hex: ["61"], text: "ladd", desc: "pop two longs, push a + b back", kind: "add", line: 7 },
         { off: 4, hex: ["ad"], text: "lreturn", desc: "pop the long return value, frame ends", kind: "return", line: 7 }
       ],
       locals: [
-        { slots: "0", slot: 0, name: "this", type: "Introduction", val: "ref" },
-        { slots: "1", slot: 1, name: "a", type: "int (1 slot)", val: String(a) },
-        { slots: "2–3", slot: 2, name: "b", type: "long (2 slots)", val: String(b), tall: true }
+        { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" },
+        { slots: "1", slot: 1, name: "a", type: "int (1 slot)", short: "int", val: String(a) },
+        { slots: "2", slot: 2, name: "b", type: "long (2 slots)", short: "long", val: String(b), group: "b", pair: "start", hint: "b is a long: one value occupying slot 2 and slot 3" },
+        { slots: "3", slot: 3, name: "b", type: "long (2 slots)", short: "long", val: "↳", group: "b", pair: "end", hint: "b is a long: one value occupying slot 2 and slot 3" }
       ],
       steps: [
         { next: 0, stack: [], state: "running", line: 7,
@@ -356,7 +380,7 @@ function buildModel() {
       { off: 2, hex: ["ac"], text: "ireturn", desc: "pop the return value, frame ends", kind: "return", line: 11 }
     ],
     locals: [
-      { slots: "0", slot: 0, name: "this", type: "Introduction", val: "ref" }
+      { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" }
     ],
     steps: [
       { next: 0, stack: [], state: "running", line: 11,
@@ -415,20 +439,37 @@ function renderCp(snap) {
   const used = active && active.cp;
   const last = snap.next > 0 ? model.insns[snap.next - 1] : null;
   const justUsed = last && last.cp;
-  $("#cp").innerHTML = CP.map((c) => {
-    const hit = used === c.id || justUsed === c.id;
-    return '<div class="cprow' + (hit ? " hit" : "") + '" data-cp="' + c.id + '"><span class="idx num-cp" data-kind="cp">#' +
-      c.id + '</span><span>' + c.kind + '</span><span class="val">' + esc(c.val) + "</span></div>";
+  const rows = [];
+  let prev = 0;
+  CP.forEach((c) => {
+    if (c.id > prev + 1) rows.push({ gap: true });
+    rows.push(c);
+    prev = c.id;
+  });
+  rows.push({ gap: true });
+  $("#cp").innerHTML = rows.map((r) => {
+    if (r.gap) {
+      return '<div class="cprow gap" data-kind="cp-gap" title="Entries omitted from this excerpt"><span class="idx">...</span><span class="val">entries omitted</span></div>';
+    }
+    const hit = used === r.id || justUsed === r.id;
+    return '<div class="cprow' + (hit ? " hit" : "") + '" data-cp="' + r.id + '"><span class="idx num-cp" data-kind="cp">#' +
+      r.id + '</span><span>' + r.kind + '</span><span class="val">' + esc(r.val) + "</span></div>";
   }).join("");
 }
 
 function renderLocals() {
-  $("#locals").innerHTML = model.locals.map((l) => {
-    const cls = "local" + (l.tall ? " tall" : "");
-    return '<div class="' + cls + '" data-slot="' + l.slot + '">' +
-      '<span class="slot"><span class="num-slot" data-kind="slot">' + l.slots + "</span></span>" +
+  const box = $("#locals");
+  box.style.setProperty("--slots", String(model.frame.locals));
+  box.innerHTML = model.locals.map((l) => {
+    const cls = "local" + (l.pair ? " pair pair-" + l.pair : "");
+    const type = l.short === ""
+      ? ""
+      : '<span class="ltype" title="' + esc(l.type) + '" aria-label="' + esc(l.type) + '">' + esc(l.short || l.type) + "</span>";
+    const group = l.group ? ' data-group="' + l.group + '"' : "";
+    return '<div class="' + cls + '" data-slot="' + l.slot + '"' + group + ' title="' + esc(l.hint || l.type) + '">' +
+      '<span class="slot"><span class="num-slot" data-kind="slot">slot ' + l.slots + "</span></span>" +
       '<span class="lname">' + l.name + "</span>" +
-      '<span class="ltype">' + esc(l.type) + "</span>" +
+      type +
       '<span class="lval">' + esc(l.val) + "</span></div>";
   }).join("");
 }
@@ -447,6 +488,7 @@ function renderStack(snap) {
   const st = $("#frame-state");
   st.textContent = snap.state === "returned" ? "returned" : "running";
   st.className = "frame-state" + (snap.state === "returned" ? " returned" : "");
+  $(".frame-body").classList.toggle("returned", snap.state === "returned");
   $("#frame-hint").textContent = model.title;
   $("#nums").innerHTML =
     "<span>stack <b>" + model.frame.stack + "</b></span>" +
@@ -475,7 +517,8 @@ const NUM_TEXT = {
   offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. ldc occupies bytes 0 and 1, so the next instruction starts at 2.",
   slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells.",
   cp: "<b>Constant pool index</b>: #7 is neither an offset nor a value — it indexes the 7th entry of the constant pool, and looking it up gives Integer 1000000.",
-  unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum."
+  unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum. The marks 1..stack are depth thresholds, not stack indices used by instructions; 0 means an empty stack.",
+  "cp-gap": "<b>Excerpt</b>: only a few constant-pool entries are shown. #n is the index in the full constant pool, not the row number in this panel; ... marks entries that were omitted."
 };
 
 document.addEventListener("click", (e) => {
@@ -492,8 +535,7 @@ document.addEventListener("click", (e) => {
 const FX = {
   token: 640, tokenShort: 560, fade: 160, arc: 720, ring: 340,
   copyPulse: 700, landPulse: 620, firePulse: 700,
-  stagger: 140, landDelay: 420, expr: 720, run: 1150,
-  returnDim: 420, returnRestore: 240
+  stagger: 140, landDelay: 420, expr: 720, run: 1150
 };
 const rootStyle = document.documentElement.style;
 rootStyle.setProperty("--fx-copy", FX.copyPulse + "ms");
@@ -659,8 +701,10 @@ function playFx(executed, before) {
   const to = topCard ? center(topCard) : null;
 
   if (ins.kind === "load") {
-    const localEl = $('#locals .local[data-slot="' + ins.slot + '"]');
-    pulse(localEl, "reading");
+    const localEls = ins.group
+      ? $$('#locals .local[data-group="' + ins.group + '"]')
+      : [$('#locals .local[data-slot="' + ins.slot + '"]')];
+    localEls.forEach((el) => pulse(el, "reading"));
     const from = before.locals[ins.slot];
     if (topCard && from) {
       const value = String(ins.slot === 1 ? state.a : state.b);
@@ -694,15 +738,6 @@ function playFx(executed, before) {
       fxLater(() => flyValue(fromB, to, valB, { variant: "stack", duration: FX.tokenShort, tip: ins.text }), FX.stagger);
       fxLater(() => pulse(topCard, "landed"), FX.landDelay);
       exprAt(center(topCard), state.a + " + " + state.b + " = " + (result ? result.v : ""));
-    }
-  } else if (ins.kind === "return") {
-    const fb = $(".frame-body");
-    if (fb) {
-      const dim = fb.animate([{ opacity: 1 }, { opacity: .35 }], { duration: FX.returnDim, fill: "forwards" });
-      dim.onfinish = () => {
-        const restore = fb.animate([{ opacity: .35 }, { opacity: 1 }], { duration: FX.returnRestore });
-        restore.onfinish = () => dim.cancel();
-      };
     }
   }
 }
