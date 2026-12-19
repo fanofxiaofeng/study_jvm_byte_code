@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Three Kinds of Numbers in a javap Listing</title>
 <style>
+  /* 语义色：blue=byte offset，amber=slot index，green=constant pool index，violet=frame value；--*-soft 为浅底。 */
   :root {
     --bg: #f4f6fa;
     --card: #ffffff;
@@ -17,7 +18,11 @@
     --amber-soft: #fff3e0;
     --green: #2e7d32;
     --green-soft: #e8f5e9;
+    --violet: #6a1b9a;
+    --violet-soft: #f3e5f5;
+    --violet-line: #d7b3e9;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
     --fx-copy: 760ms;
     --fx-land: 700ms;
     --fx-fire: 760ms;
@@ -51,6 +56,7 @@
   .lg-off { background: var(--blue); }
   .lg-slot { background: var(--amber); }
   .lg-cp { background: var(--green); }
+  .lg-val { background: var(--violet); }
   .description { background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 10px; padding: 9px 12px; font-size: 13px; margin-bottom: 10px; min-height: 38px; }
   .description b { font-family: var(--mono); }
   .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
@@ -76,19 +82,21 @@
   }
 
   /* ---- instructions ---- */
+  /* offset / bytes / mnemonic / note 四列；高亮只覆盖 mnemonic + note。 */
   .insns { padding: 6px 0; }
-  .insn { display: flex; gap: 10px; align-items: baseline; padding: 4px 12px; font-family: var(--mono); font-size: 12.5px; border-left: 3px solid transparent; }
-  .insn .off { width: 26px; text-align: right; }
-  .insn .mn { flex: 1; }
-  .insn .note { color: var(--muted); font-size: 11.5px; }
-  .insn.active { background: var(--blue-soft); border-left-color: var(--blue); }
+  .insn { display: grid; grid-template-columns: 34px 76px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0 4px 12px; font-family: var(--mono); font-size: 12.5px; }
+  .insn .off { width: 34px; padding-right: 10px; text-align: right; border-right: 1px solid var(--line); }
+  .insn-body { grid-column: 3; display: grid; grid-template-columns: minmax(96px, .8fr) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; padding: 0 12px 0 10px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .insn .mn { min-width: 0; }
+  .insn .note { color: var(--muted); font-size: 11.5px; min-width: 0; }
+  .insn.active .insn-body { background: var(--blue-soft); border-left-color: var(--blue); }
   .insn.done { opacity: .55; }
-  .insn.fired { animation: fire var(--fx-fire) ease-out; }
-  .chips { display: inline-flex; gap: 3px; margin-left: 6px; }
+  .insn.fired .insn-body { animation: fire var(--fx-fire) ease-out; }
+  .chips { display: inline-flex; gap: 3px; }
   .chip { font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: #f1f4f9; color: #4a5568; }
 
   /* ---- numbers ---- */
-  .num-offset { color: var(--blue); font-weight: 700; }
+  .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
   .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
   .num-cp { color: var(--green); font-weight: 700; background: var(--green-soft); border-radius: 3px; padding: 0 2px; }
   .num-offset, .num-slot, .num-cp { cursor: pointer; }
@@ -106,23 +114,27 @@
   .cprow.gap:hover { color: var(--muted); }
 
   /* ---- frame ---- */
-  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 184px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
-  .frame-state { grid-column: 1 / -1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
+  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 196px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
+  .frame-state { grid-column: 1 / -1; grid-row: 1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
   .frame-state.returned { background: var(--green-soft); color: var(--green); }
-  .frame-body .locals,
-  .frame-body .stackpanel,
-  .frame-body .nums { transition: opacity 240ms ease, filter 240ms ease; }
-  .frame-body.returned .locals,
-  .frame-body.returned .stackpanel,
-  .frame-body.returned .nums { opacity: .38; filter: grayscale(1) blur(.4px); }
-  .locals { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(var(--slots, 3), minmax(74px, 110px)); gap: 4px; justify-content: start; overflow-x: auto; padding: 4px 0 2px; }
-  .local { position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 2px 6px; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fbfcfe; }
-  .local .slot { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .frame-region { grid-row: 2; min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+  .locals-region { grid-column: 1; }
+  .stack-region { grid-column: 2; }
+  .region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .region-title { display: block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+  .frame-body .frame-region { transition: opacity 240ms ease, filter 240ms ease; }
+  /* returned 是帧状态灰化，不是一次性动画；Reset 只需切回 class。 */
+  .frame-body.returned .frame-region { opacity: .38; filter: grayscale(1) blur(.4px); }
+  .locals { display: grid; grid-template-columns: repeat(var(--slots, 3), minmax(74px, 110px)); gap: 4px; justify-content: start; overflow-x: auto; padding: 2px 0 0; }
+  /* 每个局部变量是一列：表头 slot n + 卡片；卡片保留 data-slot/data-group 供动画定位。 */
+  .local-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .local-col > .local { flex: 1; }
+  .local-head { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
+  .local { position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 2px 6px; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff; }
   .local .lname { font-family: var(--mono); font-size: 12.5px; font-weight: 700; }
-  .local .ltype { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .local .lval { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--blue); flex: 1 0 100%; }
-  .local.pair { background: #f5f9ff; border-color: #c9dcf5; }
-  .local.pair::before { content: ""; position: absolute; top: -3px; left: 0; right: 0; height: 2px; background: var(--blue); }
+  .local .lval { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--violet); flex: 1 0 100%; }
+  .local.pair { border-color: var(--violet-line); }
+  .local.pair::before { content: ""; position: absolute; top: -3px; left: 0; right: 0; height: 2px; background: var(--violet); }
   .local.pair-start::before { right: -5px; }
   .local.pair-end::before { left: -5px; }
   .local.pair-end .lval { color: var(--muted); font-weight: 400; }
@@ -132,31 +144,29 @@
     30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
     100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
   }
-  .stackpanel { grid-column: 2; grid-row: 2; min-width: 0; }
-  .stackhead { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0 0 6px; }
+  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 0; }
   .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
   .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
   .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
   .tick:hover { color: var(--blue); }
   .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
-  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #c9dcf5; background: #f5f9ff; border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
+  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--violet-line); background: var(--violet-soft); border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
   .scard.wide { height: 52px; flex-wrap: wrap; align-content: center; row-gap: 0; }
   .scard.wide .v { flex: 1 0 100%; }
   .scard.wide .t { flex: 1 0 100%; text-align: right; }
-  .scard .v { font-weight: 700; color: var(--blue); flex: 0 0 auto; }
+  .scard .v { font-weight: 700; color: var(--violet); flex: 0 0 auto; }
   .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scard.landed { animation: land var(--fx-land) ease-out; }
   @keyframes land {
-    0% { box-shadow: 0 0 0 0 rgba(21,101,192,.45); transform: scale(.96); }
-    40% { box-shadow: 0 0 0 5px rgba(21,101,192,.12); transform: scale(1.03); }
-    100% { box-shadow: 0 0 0 0 rgba(21,101,192,0); transform: scale(1); }
+    0% { box-shadow: 0 0 0 0 rgba(106,27,154,.45); transform: scale(.96); }
+    40% { box-shadow: 0 0 0 5px rgba(106,27,154,.12); transform: scale(1.03); }
+    100% { box-shadow: 0 0 0 0 rgba(106,27,154,0); transform: scale(1); }
   }
   .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
-  .nums { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 12px; margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-wrap: wrap; }
-  .nums b { color: var(--ink); }
 
   /* ---- fx layer ---- */
+  /* fixed + 视口坐标；所有临时节点由 clearFx() 统一清理。 */
   #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
   .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
@@ -175,13 +185,18 @@
 
   @media (max-width: 1080px) {
     .frame-body { grid-template-columns: 1fr; }
-    .frame-state, .locals, .stackpanel, .nums { grid-column: 1; grid-row: auto; }
+    .frame-state, .frame-region { grid-column: 1; grid-row: auto; }
   }
   @media (max-width: 900px) {
     .grid { grid-template-columns: 1fr; }
   }
+  @media (max-width: 640px) {
+    .insn { grid-template-columns: 30px 64px minmax(0, 1fr); column-gap: 8px; }
+    .insn .off { width: 30px; padding-right: 8px; }
+    .insn-body { grid-template-columns: 1fr; }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .line.fired, .insn.fired, .local.reading, .scard.landed { animation: none; }
+    .line.fired, .insn.fired .insn-body, .local.reading, .scard.landed { animation: none; }
   }
 </style>
 </head>
@@ -211,6 +226,7 @@
     <span><i class="lg-off"></i>Blue: byte offset</span>
     <span><i class="lg-slot"></i>Amber: slot index</span>
     <span><i class="lg-cp"></i>Green: constant pool index</span>
+    <span><i class="lg-val"></i>Purple: frame value (not an index)</span>
     <span>Click any number to see which kind it is.</span>
   </div>
 
@@ -230,25 +246,32 @@
       </section>
 
       <section class="card-box">
-        <div class="card-head"><h2>Constant pool (excerpt)</h2><span class="hint">#n is the index used for the lookup</span></div>
+        <div class="card-head"><h2>Constant Pool (Excerpt)</h2><span class="hint">#n is the index used for the lookup</span></div>
         <div class="cp" id="cp"></div>
       </section>
     </div>
 
     <div class="col">
       <section class="card-box" id="frame">
-        <div class="card-head"><h2>Current frame</h2><span class="hint" id="frame-hint"></span></div>
+        <div class="card-head"><h2>Current Frame</h2><span class="hint" id="frame-hint"></span></div>
         <div class="frame-body">
           <span class="frame-state" id="frame-state">running</span>
-          <div class="locals" id="locals"></div>
-          <div class="stackpanel">
-            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span>stack depth marks</span><span id="depth">depth = 0 / 2</span></div>
+          <div class="frame-region locals-region">
+            <div class="region-head">
+              <span class="region-title">Local Variable Table</span>
+            </div>
+            <div class="locals" id="locals"></div>
+          </div>
+          <div class="frame-region stack-region">
+            <div class="region-head">
+              <span class="region-title">Operand Stack</span>
+            </div>
+            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span id="depth">depth = 0 / 2</span></div>
             <div class="stackwrap">
               <div class="rail" id="rail"></div>
               <div class="stack" id="stack"></div>
             </div>
           </div>
-          <div class="nums" id="nums"></div>
         </div>
       </section>
     </div>
@@ -262,6 +285,16 @@
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+/*
+ * 维护入口速查：
+ * - 改颜色/图例：CSS :root 的 --blue/--amber/--green/--violet、.legend、NUM_TEXT
+ * - 新增/改方法：buildModel() 分支（insns/steps/locals/frame）；同步 #methods 按钮和 initFromQuery() 白名单
+ * - 改 javap 清单：CP 常量 + renderCp()；Bytecode 四列在 .insn / insnHtml()；点击解释在 NUM_TEXT
+ * - 改局部变量/栈：.frame-region 区域壳 + renderLocals() / renderStack()；long 配对靠 group/pair
+ * - 改动画：FX + playFx()；清场 clearFx()
+ * - 改布局后重截 intro_interactive/img/demo-iadd.png
+ */
 
 /* ------------------------------------------------------------------ */
 /* 1. 源码与三个方法的模型                                              */
@@ -301,6 +334,7 @@ function clampInt(n) {
  * 每个方法给出：指令、局部变量、每一步的栈快照、三个数字。
  * steps[i] 是执行完第 i-1 条指令后的状态；next 指向下一条待执行指令。
  * next=-1 表示 return 已执行、帧已弹出。
+ * 新增方法时在这里加分支：frame 决定 Bytecode 表头，insns[].desc 是行内注释，steps[].desc 是 Description 面板文案。
  */
 function buildModel() {
   const m = state.method;
@@ -314,10 +348,10 @@ function buildModel() {
       title: "int add(int a, int b)",
       frame: { stack: 2, locals: 3, args: 3 },
       insns: [
-        { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "copy a from slot 1 onto the stack", kind: "load", line: 3 },
-        { off: 1, hex: ["1c"], text: "iload_", slot: 2, desc: "copy b from slot 2 onto the stack", kind: "load", line: 3 },
-        { off: 2, hex: ["60"], text: "iadd", desc: "pop two ints, push a + b back", kind: "add", line: 3 },
-        { off: 3, hex: ["ac"], text: "ireturn", desc: "pop the return value, frame ends", kind: "return", line: 3 }
+        { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "push a from slot 1", kind: "load", line: 3 },
+        { off: 1, hex: ["1c"], text: "iload_", slot: 2, desc: "push b from slot 2", kind: "load", line: 3 },
+        { off: 2, hex: ["60"], text: "iadd", desc: "pop two ints, push sum", kind: "add", line: 3 },
+        { off: 3, hex: ["ac"], text: "ireturn", desc: "pop result, frame ends", kind: "return", line: 3 }
       ],
       locals: [
         { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" },
@@ -346,11 +380,11 @@ function buildModel() {
       title: "long sum(int a, long b)",
       frame: { stack: 4, locals: 4, args: 3 },
       insns: [
-        { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "push the int argument a", kind: "load", line: 7 },
-        { off: 1, hex: ["85"], text: "i2l", desc: "widen int to long: 1 unit becomes 2", kind: "conv", line: 7 },
-        { off: 2, hex: ["1f"], text: "lload_", slot: 2, group: "b", desc: "push the long argument b starting at slot 2", kind: "load", line: 7 },
-        { off: 3, hex: ["61"], text: "ladd", desc: "pop two longs, push a + b back", kind: "add", line: 7 },
-        { off: 4, hex: ["ad"], text: "lreturn", desc: "pop the long return value, frame ends", kind: "return", line: 7 }
+        { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "push a from slot 1", kind: "load", line: 7 },
+        { off: 1, hex: ["85"], text: "i2l", desc: "int to long: 1 to 2 units", kind: "conv", line: 7 },
+        { off: 2, hex: ["1f"], text: "lload_", slot: 2, group: "b", desc: "push b from slot 2", kind: "load", line: 7 },
+        { off: 3, hex: ["61"], text: "ladd", desc: "pop two longs, push sum", kind: "add", line: 7 },
+        { off: 4, hex: ["ad"], text: "lreturn", desc: "pop result, frame ends", kind: "return", line: 7 }
       ],
       locals: [
         { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" },
@@ -380,8 +414,8 @@ function buildModel() {
     title: "int big()",
     frame: { stack: 1, locals: 1, args: 1 },
     insns: [
-      { off: 0, hex: ["12", "07"], text: "ldc", cp: 7, desc: "push the integer at constant pool #7; the instruction itself takes 2 bytes", kind: "ldc", line: 11 },
-      { off: 2, hex: ["ac"], text: "ireturn", desc: "pop the return value, frame ends", kind: "return", line: 11 }
+      { off: 0, hex: ["12", "07"], text: "ldc", cp: 7, desc: "push int #7; 2 bytes", kind: "ldc", line: 11 },
+      { off: 2, hex: ["ac"], text: "ireturn", desc: "pop result, frame ends", kind: "return", line: 11 }
     ],
     locals: [
       { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" }
@@ -419,14 +453,18 @@ function renderSource(snap) {
   $("#src-hint").textContent = "executing " + model.title;
 }
 
+/* Bytecode 四列：offset / 0x.. / mnemonic / note；slot/cp 编号仍留在 mnemonic 列。 */
 function insnHtml(ins) {
   let mn = esc(ins.text);
   if (ins.slot !== undefined) mn += '<span class="num-slot" data-kind="slot">' + ins.slot + "</span>";
   if (ins.cp !== undefined) mn += ' <span class="num-cp" data-kind="cp">#' + ins.cp + "</span>";
   const chips = '<span class="chips">' + ins.hex.map((h) => '<span class="chip">0x' + h + "</span>").join("") + "</span>";
   return '<span class="off num-offset" data-kind="offset">' + ins.off + "</span>" +
-    '<span class="mn">' + mn + chips + "</span>" +
-    '<span class="note">' + esc(ins.desc) + "</span>";
+    chips +
+    '<span class="insn-body">' +
+      '<span class="mn">' + mn + "</span>" +
+      '<span class="note">// ' + esc(ins.desc) + "</span>" +
+    "</span>";
 }
 
 /* active 是下一条待执行指令；done 是已经执行过的指令。 */
@@ -464,21 +502,20 @@ function renderCp(snap) {
   }).join("");
 }
 
-/* short 是格子内短文案，title 放完整类型；成对 slot 通过 data-group 关联。 */
+/* slot 编号作为格子外的表头；title 保留完整类型或配对提示。 */
 function renderLocals() {
   const box = $("#locals");
   box.style.setProperty("--slots", String(model.frame.locals));
   box.innerHTML = model.locals.map((l) => {
     const cls = "local" + (l.pair ? " pair pair-" + l.pair : "");
-    const type = l.short === ""
-      ? ""
-      : '<span class="ltype" title="' + esc(l.type) + '" aria-label="' + esc(l.type) + '">' + esc(l.short || l.type) + "</span>";
     const group = l.group ? ' data-group="' + l.group + '"' : "";
-    return '<div class="' + cls + '" data-slot="' + l.slot + '"' + group + ' title="' + esc(l.hint || l.type) + '">' +
-      '<span class="slot"><span class="num-slot" data-kind="slot">slot ' + l.slots + "</span></span>" +
-      '<span class="lname">' + l.name + "</span>" +
-      type +
-      '<span class="lval">' + esc(l.val) + "</span></div>";
+    return '<div class="local-col">' +
+      '<div class="local-head"><span class="num-slot" data-kind="slot">slot ' + l.slots + "</span></div>" +
+      '<div class="' + cls + '" data-slot="' + l.slot + '"' + group + ' title="' + esc(l.hint || l.type) + '">' +
+        '<span class="lname">' + l.name + "</span>" +
+        '<span class="lval">' + esc(l.val) + "</span>" +
+      "</div>" +
+    "</div>";
   }).join("");
 }
 
@@ -499,10 +536,6 @@ function renderStack(snap) {
   st.className = "frame-state" + (snap.state === "returned" ? " returned" : "");
   $(".frame-body").classList.toggle("returned", snap.state === "returned");
   $("#frame-hint").textContent = model.title;
-  $("#nums").innerHTML =
-    "<span>stack <b>" + model.frame.stack + "</b></span>" +
-    "<span>locals <b>" + model.frame.locals + "</b></span>" +
-    "<span>args_size <b>" + model.frame.args + "</b></span>";
 }
 
 /* 所有面板统一从 model.steps[state.step] 重绘，避免各面板状态漂移。 */
@@ -715,6 +748,7 @@ function pulse(el, cls) {
 /*
  * 播放“刚执行的指令”的动画：executed 是指令下标，before 是 render() 前的坐标。
  * 面板已经切到执行后的快照，动画负责补上刚才那条指令的搬运过程。
+ * 新增动画种类：按 ins.kind 在这里加分支；CSS 语义色在 .fx-*。
  */
 function playFx(executed, before) {
   if (!fxOn() || executed < 0) return;
@@ -816,7 +850,7 @@ function toggleRun() {
   stepForward();
 }
 
-/* 切换方法：清空特效并回到 step 0，避免残留高亮。 */
+/* 切换方法：清空特效并回到 step 0；新增方法需同步 HTML 按钮和 initFromQuery() 白名单。 */
 function setMethod(m) {
   stopRun();
   clearFx();
@@ -841,6 +875,7 @@ function apply() {
   rebuild(false);
 }
 
+/* 控件事件：Step/Run/Reset/键盘；都先 stopRun 再改状态，避免计时器残留。 */
 $("#methods").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-m]");
   if (b) setMethod(b.dataset.m);
