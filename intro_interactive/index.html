@@ -283,28 +283,32 @@ const SOURCE = [
   "}"
 ];
 
+/* 只展示本文会用到的 #7；其余条目由 renderCp 的首尾 ... 表示省略。 */
 const CP = [
-  { id: 7,  kind: "Integer", val: "1000000" },
-  { id: 16, kind: "Utf8",    val: "(II)I" },
-  { id: 21, kind: "Utf8",    val: "(IJ)J" },
-  { id: 22, kind: "Utf8",    val: "J" }
+  { id: 7, kind: "Integer", val: "1000000" }
 ];
 
+/* 单一状态源：step 指向“即将执行”的快照；timer 仅在自动播放时非空。 */
 const state = { method: "add", a: 7, b: 5, step: 0, timer: null };
 
+/* JS Number 不是 int32，这里手动夹到 Java int 范围，避免深链输入越界。 */
 function clampInt(n) {
   if (!Number.isFinite(n)) return 0;
   return Math.max(-2147483648, Math.min(2147483647, Math.trunc(n)));
 }
 
-/* 每个方法给出：指令、局部变量、每一步的栈快照、三个数字 */
+/*
+ * 每个方法给出：指令、局部变量、每一步的栈快照、三个数字。
+ * steps[i] 是执行完第 i-1 条指令后的状态；next 指向下一条待执行指令。
+ * next=-1 表示 return 已执行、帧已弹出。
+ */
 function buildModel() {
   const m = state.method;
   const a = state.a;
   const b = state.b;
 
   if (m === "add") {
-    const r = (a + b) | 0;
+    const r = (a + b) | 0; // add 是 int 运算：按 int32 回绕，不保留 JS Number 的越界结果
     return {
       method: m,
       title: "int add(int a, int b)",
@@ -336,7 +340,7 @@ function buildModel() {
   }
 
   if (m === "sum") {
-    const r = a + b;
+    const r = a + b; // sum 返回 long：演示用 Number 即可，不按 int32 截断
     return {
       method: m,
       title: "long sum(int a, long b)",
@@ -403,6 +407,7 @@ function esc(s) {
   return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 }
 
+/* 源码高亮：returned 后不再高亮源码行，配合帧灰化表示调用已结束。 */
 function renderSource(snap) {
   const box = $("#source");
   box.innerHTML = SOURCE.map((line, i) => {
@@ -424,6 +429,7 @@ function insnHtml(ins) {
     '<span class="note">' + esc(ins.desc) + "</span>";
 }
 
+/* active 是下一条待执行指令；done 是已经执行过的指令。 */
 function renderInsns(snap) {
   const box = $("#insns");
   box.innerHTML = model.insns.map((ins, i) => {
@@ -434,6 +440,7 @@ function renderInsns(snap) {
     " · args_size=" + model.frame.args;
 }
 
+/* 高亮当前/上一条 ldc 用到的 #n；编号跳跃处插入 ... 行表示摘录省略。 */
 function renderCp(snap) {
   const active = snap.next >= 0 ? model.insns[snap.next] : null;
   const used = active && active.cp;
@@ -457,6 +464,7 @@ function renderCp(snap) {
   }).join("");
 }
 
+/* short 是格子内短文案，title 放完整类型；成对 slot 通过 data-group 关联。 */
 function renderLocals() {
   const box = $("#locals");
   box.style.setProperty("--slots", String(model.frame.locals));
@@ -474,6 +482,7 @@ function renderLocals() {
   }).join("");
 }
 
+/* 栈深按“单位”计，category 2 占 2 个单位；returned 状态切换灰化 class。 */
 function renderStack(snap) {
   const max = model.frame.stack;
   $("#rail").innerHTML = Array.from({ length: max }, (_, i) =>
@@ -496,6 +505,7 @@ function renderStack(snap) {
     "<span>args_size <b>" + model.frame.args + "</b></span>";
 }
 
+/* 所有面板统一从 model.steps[state.step] 重绘，避免各面板状态漂移。 */
 function render() {
   const snap = model.steps[state.step];
   renderSource(snap);
@@ -513,6 +523,7 @@ function render() {
 /* 3. 数字解释（点击）                                                  */
 /* ------------------------------------------------------------------ */
 
+/* 点击数字时按 data-kind 查这里；cp-gap 解释摘录中的省略号。 */
 const NUM_TEXT = {
   offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. ldc occupies bytes 0 and 1, so the next instruction starts at 2.",
   slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells.",
@@ -532,6 +543,7 @@ document.addEventListener("click", (e) => {
 /* 4. 动画                                                             */
 /* ------------------------------------------------------------------ */
 
+/* 动画时长（ms）；下方的 --fx-* 由这里同步，改节奏时要一起看 CSS。 */
 const FX = {
   token: 640, tokenShort: 560, fade: 160, arc: 720, ring: 340,
   copyPulse: 700, landPulse: 620, firePulse: 700,
@@ -550,6 +562,10 @@ function fxLater(fn, ms) {
   fxTimers.add(id);
   return id;
 }
+/*
+ * 清掉临时特效：定时器、overlay 动画、元素动画和 fired/reading/landed 类。
+ * 不要在这里移除 .returned：那是帧状态，不是特效。
+ */
 function clearFx() {
   fxTimers.forEach((id) => clearTimeout(id));
   fxTimers.clear();
@@ -560,6 +576,7 @@ function clearFx() {
   $$(".fired, .reading, .landed").forEach((el) => el.classList.remove("fired", "reading", "landed"));
 }
 
+/* 动画开关持久化；系统要求减少动态效果时强制关闭。 */
 const fxToggle = $("#fx-toggle");
 try { fxToggle.checked = localStorage.getItem("intro-fx") !== "0"; } catch (e) { /* ignore */ }
 if (reduceMotion) { fxToggle.checked = false; fxToggle.disabled = true; }
@@ -575,7 +592,10 @@ function center(el) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-/* Must run before render(): after render the old local/cp/stack DOM is gone. */
+/*
+ * 必须在 render() 之前调用：渲染会重建 locals / cp / stack 的 DOM。
+ * 坐标用 getBoundingClientRect() 取视口坐标，因为 #fx-layer 是 fixed 定位。
+ */
 function captureFrameRects() {
   const locals = {};
   $$("#locals .local").forEach((el) => {
@@ -589,6 +609,7 @@ function captureFrameRects() {
   return { locals, cp, stack };
 }
 
+/* 落点处的扩散圈。 */
 function ring(p, variant) {
   if (!fxOn()) return;
   const d = document.createElement("div");
@@ -601,6 +622,7 @@ function ring(p, variant) {
   a.onfinish = () => d.remove();
 }
 
+/* 起点到终点的贝塞尔弧线；variant 决定蓝/橙/绿语义色。 */
 function drawArc(from, to, variant) {
   if (!fxOn() || !from || !to) return;
   const ns = "http://www.w3.org/2000/svg";
@@ -626,6 +648,7 @@ function drawArc(from, to, variant) {
   a.onfinish = () => svg.remove();
 }
 
+/* 值芯片：从起点飞到终点，可带说明标签；结束后淡出并移除节点。 */
 function flyValue(from, to, text, opts) {
   if (!fxOn() || !from || !to) return;
   opts = opts || {};
@@ -663,6 +686,7 @@ function flyValue(from, to, text, opts) {
   };
 }
 
+/* 结果表达式浮层，例如 7 + 5 = 12。 */
 function exprAt(p, text) {
   const d = document.createElement("div");
   d.className = "fx-expr";
@@ -679,6 +703,7 @@ function exprAt(p, text) {
   a.onfinish = () => d.remove();
 }
 
+/* 加一次性高亮类；到期由 fxLater 清理，Reset 时也会统一清掉。 */
 function pulse(el, cls) {
   if (!el) return;
   el.classList.remove(cls);
@@ -687,6 +712,10 @@ function pulse(el, cls) {
   fxLater(() => el.classList.remove(cls), FX.firePulse + 80);
 }
 
+/*
+ * 播放“刚执行的指令”的动画：executed 是指令下标，before 是 render() 前的坐标。
+ * 面板已经切到执行后的快照，动画负责补上刚才那条指令的搬运过程。
+ */
 function playFx(executed, before) {
   if (!fxOn() || executed < 0) return;
   const ins = model.insns[executed];
@@ -701,6 +730,7 @@ function playFx(executed, before) {
   const to = topCard ? center(topCard) : null;
 
   if (ins.kind === "load") {
+    // long 占两个 slot：同时点亮两格，但芯片仍从起始 slot 出发。
     const localEls = ins.group
       ? $$('#locals .local[data-group="' + ins.group + '"]')
       : [$('#locals .local[data-slot="' + ins.slot + '"]')];
@@ -733,6 +763,7 @@ function playFx(executed, before) {
       const valA = String(prevStack[prevStack.length - 2] ? prevStack[prevStack.length - 2].v : "");
       const valB = String(prevStack[prevStack.length - 1] ? prevStack[prevStack.length - 1].v : "");
       const result = model.steps[state.step].stack[0];
+      // 两枚值芯片来自执行前的栈快照；结果表达式浮在栈顶上方。
       drawArc(fromB, to, "stack");
       flyValue(fromA, to, valA, { variant: "stack", duration: FX.tokenShort, tip: ins.text });
       fxLater(() => flyValue(fromB, to, valB, { variant: "stack", duration: FX.tokenShort, tip: ins.text }), FX.stagger);
@@ -746,6 +777,7 @@ function playFx(executed, before) {
 /* 5. 控制                                                             */
 /* ------------------------------------------------------------------ */
 
+/* 重建模型并重绘；keepStep=false 用于 Apply，从 step 0 重新开始。 */
 function rebuild(keepStep) {
   clearFx();
   const oldStep = state.step;
@@ -754,6 +786,7 @@ function rebuild(keepStep) {
   render();
 }
 
+/* 单步：先抓旧坐标，再推进 step 并重绘，最后播放动画。 */
 function stepForward() {
   if (state.step >= model.steps.length - 1) return;
   const executed = model.steps[state.step].next;
@@ -771,6 +804,7 @@ function stopRun() {
   }
 }
 
+/* 自动播放：setInterval 驱动单步；按钮在 Run / Pause 之间切换。 */
 function toggleRun() {
   if (state.timer) { stopRun(); return; }
   if (state.step >= model.steps.length - 1) return;
@@ -782,6 +816,7 @@ function toggleRun() {
   stepForward();
 }
 
+/* 切换方法：清空特效并回到 step 0，避免残留高亮。 */
 function setMethod(m) {
   stopRun();
   clearFx();
@@ -796,6 +831,7 @@ function setMethod(m) {
   render();
 }
 
+/* 应用输入并夹到 int32 范围；从 step 0 重新开始。 */
 function apply() {
   stopRun();
   state.a = clampInt(parseInt($("#a").value, 10));
@@ -836,6 +872,7 @@ document.addEventListener("keydown", (e) => {
 /* 6. 深链与启动                                                        */
 /* ------------------------------------------------------------------ */
 
+/* 深链参数：method / a / b / step / fx；fx 只在未启用减少动态效果时生效。 */
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
   const m = q.get("method");
