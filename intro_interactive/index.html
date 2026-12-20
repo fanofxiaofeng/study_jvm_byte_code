@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Three Kinds of Numbers in a javap Listing</title>
 <style>
-  /* 语义色：blue=byte offset，amber=slot index，green=constant pool index，violet=frame value；--*-soft 为浅底。 */
+  /* 语义色：blue=byte offset，amber=slot index，green=constant pool index；--*-soft 为浅底。帧值用普通黑色，不占语义色。 */
   :root {
     --bg: #f4f6fa;
     --card: #ffffff;
@@ -18,9 +18,6 @@
     --amber-soft: #fff3e0;
     --green: #2e7d32;
     --green-soft: #e8f5e9;
-    --violet: #6a1b9a;
-    --violet-soft: #f3e5f5;
-    --violet-line: #d7b3e9;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
     --fx-copy: 760ms;
@@ -42,6 +39,7 @@
   .seg button.on { background: var(--blue-soft); color: var(--blue); font-weight: 700; }
   .field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
   .field input { width: 84px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: #fff; }
+  .field input:disabled { opacity: .55; cursor: default; }
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer; }
   .btn:hover { border-color: #c9d3e0; }
   .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
@@ -52,13 +50,7 @@
 
   /* ---- legend + info ---- */
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
-  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-  .lg-off { background: var(--blue); }
-  .lg-slot { background: var(--amber); }
-  .lg-cp { background: var(--green); }
-  .lg-val { background: var(--violet); }
-  .description { background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 10px; padding: 9px 12px; font-size: 13px; margin-bottom: 10px; min-height: 38px; }
-  .description b { font-family: var(--mono); }
+  .numinfo code { font-family: var(--mono); font-weight: 600; }
   .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
   .numinfo b { color: var(--ink); }
 
@@ -123,50 +115,50 @@
   .region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
   .region-title { display: block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
   .frame-body .frame-region { transition: opacity 240ms ease, filter 240ms ease; }
-  /* returned 是帧状态灰化，不是一次性动画；Reset 只需切回 class。 */
+  /* returned 是帧状态灰化 + 标题切换，不是一次性动画；Reset 只需重绘。 */
   .frame-body.returned .frame-region { opacity: .38; filter: grayscale(1) blur(.4px); }
-  .locals { display: grid; grid-template-columns: repeat(var(--slots, 3), minmax(74px, 110px)); gap: 4px; justify-content: start; overflow-x: auto; padding: 2px 0 0; }
-  /* 每个局部变量是一列：表头 slot n + 卡片；卡片保留 data-slot/data-group 供动画定位。 */
-  .local-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .local-col > .local { flex: 1; }
-  .local-head { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
-  .local { position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 2px 6px; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff; }
-  .local .lname { font-family: var(--mono); font-size: 12.5px; font-weight: 700; }
-  .local .lval { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--violet); flex: 1 0 100%; }
-  .local.pair { border-color: var(--violet-line); }
-  .local.pair::before { content: ""; position: absolute; top: -3px; left: 0; right: 0; height: 2px; background: var(--violet); }
-  .local.pair-start::before { right: -5px; }
-  .local.pair-end::before { left: -5px; }
-  .local.pair-end .lval { color: var(--muted); font-weight: 400; }
+  /* 局部变量表：普通变量一行一个 slot，long 合并为一行；表头固定，data-slot/data-group 供动画定位。 */
+  .locals { padding-top: 2px; font-family: var(--mono); font-size: 12.5px; }
+  .local-head, .local { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .local-head { padding: 0 8px 4px; color: var(--muted); font-size: 11px; }
+  .local { position: relative; min-height: 30px; padding: 5px 8px; border-top: 1px solid var(--line); background: #fff; }
+  .local:last-child { border-bottom: 1px solid var(--line); }
+  .local .num-slot { justify-self: start; min-width: 34px; text-align: center; }
+  .local .lname { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local .lval { font-weight: 400; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* long 占两格：合并为一行，高度是普通行的两倍；浅灰底、左侧灰条与上下边线表示同一值跨两格。 */
+  .local.wide { min-height: 60px; background: #f1f4f9; border-top-color: var(--line); border-bottom: 1px solid var(--line); }
+  .local.wide::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #b8c2cc; }
   .local.reading { animation: read var(--fx-copy) ease-out; }
   @keyframes read {
     0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
     30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
     100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
   }
-  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 0; }
+  /* depth 是栈的度量注脚：放在卡片下方并右对齐，避免和栈顶值争视线。 */
+  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 8px 0 0; }
   .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
   .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
   .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
   .tick:hover { color: var(--blue); }
   .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
-  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--violet-line); background: var(--violet-soft); border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
+  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
   .scard.wide { height: 52px; flex-wrap: wrap; align-content: center; row-gap: 0; }
   .scard.wide .v { flex: 1 0 100%; }
   .scard.wide .t { flex: 1 0 100%; text-align: right; }
-  .scard .v { font-weight: 700; color: var(--violet); flex: 0 0 auto; }
+  .scard .v { font-weight: 400; color: var(--ink); flex: 0 0 auto; }
   .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scard.landed { animation: land var(--fx-land) ease-out; }
   @keyframes land {
-    0% { box-shadow: 0 0 0 0 rgba(106,27,154,.45); transform: scale(.96); }
-    40% { box-shadow: 0 0 0 5px rgba(106,27,154,.12); transform: scale(1.03); }
-    100% { box-shadow: 0 0 0 0 rgba(106,27,154,0); transform: scale(1); }
+    0% { box-shadow: 0 0 0 0 rgba(100,116,139,.45); transform: scale(.96); }
+    40% { box-shadow: 0 0 0 5px rgba(100,116,139,.12); transform: scale(1.03); }
+    100% { box-shadow: 0 0 0 0 rgba(100,116,139,0); transform: scale(1); }
   }
   .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
 
   /* ---- fx layer ---- */
-  /* fixed + 视口坐标；所有临时节点由 clearFx() 统一清理。 */
+  /* fixed + 视口坐标；临时节点由动画自行移除，Reset/切换时由 clearFx() 统一清理。 */
   #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
   .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
@@ -223,15 +215,13 @@
   </div>
 
   <div class="legend">
-    <span><i class="lg-off"></i>Blue: byte offset</span>
-    <span><i class="lg-slot"></i>Amber: slot index</span>
-    <span><i class="lg-cp"></i>Green: constant pool index</span>
-    <span><i class="lg-val"></i>Purple: frame value (not an index)</span>
-    <span>Click any number to see which kind it is.</span>
+    <span><span class="num-offset" data-kind="offset">0</span> byte offset</span>
+    <span><span class="num-slot" data-kind="slot">1</span> slot index</span>
+    <span><span class="num-cp" data-kind="cp">#7</span> constant pool index</span>
+    <span>Click any colored number to see what it means.</span>
   </div>
 
-  <div class="description" id="description" aria-live="polite"></div>
-  <div class="numinfo" id="numinfo">Tip: click a blue, amber, or green number to see what it means.</div>
+  <div class="numinfo" id="numinfo"></div>
 
   <div class="grid">
     <div class="col">
@@ -253,7 +243,7 @@
 
     <div class="col">
       <section class="card-box" id="frame">
-        <div class="card-head"><h2>Current Frame</h2><span class="hint" id="frame-hint"></span></div>
+        <div class="card-head"><h2 id="frame-title">Current Frame</h2><span class="hint" id="frame-hint"></span></div>
         <div class="frame-body">
           <span class="frame-state" id="frame-state">running</span>
           <div class="frame-region locals-region">
@@ -266,11 +256,11 @@
             <div class="region-head">
               <span class="region-title">Operand Stack</span>
             </div>
-            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span id="depth">depth = 0 / 2</span></div>
             <div class="stackwrap">
               <div class="rail" id="rail"></div>
               <div class="stack" id="stack"></div>
             </div>
+            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span id="depth">depth = 0 / 2</span></div>
           </div>
         </div>
       </section>
@@ -283,17 +273,18 @@
 <script>
 "use strict";
 
+/* DOM 简写：$$ 返回真数组，方便直接 .map() / .forEach()。 */
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 
 /*
  * 维护入口速查：
- * - 改颜色/图例：CSS :root 的 --blue/--amber/--green/--violet、.legend、NUM_TEXT
- * - 新增/改方法：buildModel() 分支（insns/steps/locals/frame）；同步 #methods 按钮和 initFromQuery() 白名单
+ * - 改颜色/图例：CSS :root 的 --blue/--amber/--green、.num-* / .fx-*、.legend、NUM_TEXT
+ * - 新增/改方法：buildModel() 分支（insns/steps/locals/frame）；同步 #methods 按钮、syncMethodControls()/syncControlState() 和 initFromQuery() 白名单
  * - 改 javap 清单：CP 常量 + renderCp()；Bytecode 四列在 .insn / insnHtml()；点击解释在 NUM_TEXT
- * - 改局部变量/栈：.frame-region 区域壳 + renderLocals() / renderStack()；long 配对靠 group/pair
+ * - 改局部变量/栈：.frame-region 区域壳 + renderLocals() / renderStack()；long 占两格靠 wide + group
  * - 改动画：FX + playFx()；清场 clearFx()
- * - 改布局后重截 intro_interactive/img/demo-iadd.png
+ * - 配图 demo-iadd.png/.gif 只覆盖 add 的 iadd 动画：仅当 add 的布局或 iadd 动画变化时才需重截
  */
 
 /* ------------------------------------------------------------------ */
@@ -321,20 +312,24 @@ const CP = [
   { id: 7, kind: "Integer", val: "1000000" }
 ];
 
-/* 单一状态源：step 指向“即将执行”的快照；timer 仅在自动播放时非空。 */
+/*
+ * 已提交状态源：step 指向“即将执行”的快照；timer 仅在自动播放时非空。
+ * 输入框里的未提交值只在 Apply/hasPendingInputs() 中使用，不直接改写 state。
+ */
 const state = { method: "add", a: 7, b: 5, step: 0, timer: null };
 
-/* JS Number 不是 int32，这里手动夹到 Java int 范围，避免深链输入越界。 */
+/* JS Number 不是 int32，这里手动夹到 Java int 范围，避免深链或 Apply 输入越界。 */
 function clampInt(n) {
   if (!Number.isFinite(n)) return 0;
   return Math.max(-2147483648, Math.min(2147483647, Math.trunc(n)));
 }
 
 /*
- * 每个方法给出：指令、局部变量、每一步的栈快照、三个数字。
+ * 每个方法给出：指令、局部变量、每一步的栈快照，以及三种数字（offset / slot / #cp）的用例。
  * steps[i] 是执行完第 i-1 条指令后的状态；next 指向下一条待执行指令。
  * next=-1 表示 return 已执行、帧已弹出。
- * 新增方法时在这里加分支：frame 决定 Bytecode 表头，insns[].desc 是行内注释，steps[].desc 是 Description 面板文案。
+ * frame.locals 是 JVM 的 slot 总数，不等于 locals 数组行数：long 合并为一行但仍占两个 slot（见 sum）。
+ * 新增方法时在这里加分支：frame 决定 Bytecode 表头，insns[].desc 是行内注释，steps[] 保存每步的栈快照与状态。
  */
 function buildModel() {
   const m = state.method;
@@ -359,16 +354,11 @@ function buildModel() {
         { slots: "2", slot: 2, name: "b", type: "int", short: "int", val: String(b) }
       ],
       steps: [
-        { next: 0, stack: [], state: "running", line: 3,
-          desc: "Frame ready: this, a, b occupy slots 0–2 and the operand stack is empty. Next up is 0: iload_1." },
-        { next: 1, stack: [{ v: a, t: "int", u: 1 }], state: "running", line: 3,
-          desc: "iload_1 copies a from slot 1 onto the stack; depth is 1 (the value stays in slot 1)." },
-        { next: 2, stack: [{ v: a, t: "int", u: 1 }, { v: b, t: "int", u: 1 }], state: "running", line: 3,
-          desc: "iload_2 copies b up as well, depth is 2 — that is where stack=2 in the listing comes from." },
-        { next: 3, stack: [{ v: r, t: "int", u: 1 }], state: "running", line: 3,
-          desc: "iadd pops both ints and pushes a + b back onto the stack." },
-        { next: -1, stack: [], state: "returned", line: 3, result: r,
-          desc: "ireturn hands " + r + " to the caller, and this frame pops off." }
+        { next: 0, stack: [], state: "running", line: 3 },
+        { next: 1, stack: [{ v: a, t: "int", u: 1 }], state: "running", line: 3 },
+        { next: 2, stack: [{ v: a, t: "int", u: 1 }, { v: b, t: "int", u: 1 }], state: "running", line: 3 },
+        { next: 3, stack: [{ v: r, t: "int", u: 1 }], state: "running", line: 3 },
+        { next: -1, stack: [], state: "returned", line: 3 }
       ]
     };
   }
@@ -389,22 +379,15 @@ function buildModel() {
       locals: [
         { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" },
         { slots: "1", slot: 1, name: "a", type: "int (1 slot)", short: "int", val: String(a) },
-        { slots: "2", slot: 2, name: "b", type: "long (2 slots)", short: "long", val: String(b), group: "b", pair: "start", hint: "b is a long: one value occupying slot 2 and slot 3" },
-        { slots: "3", slot: 3, name: "b", type: "long (2 slots)", short: "long", val: "↳", group: "b", pair: "end", hint: "b is a long: one value occupying slot 2 and slot 3" }
+        { slots: "2~3", slot: 2, name: "b", type: "long (2 slots)", short: "long", val: String(b), group: "b", wide: true, hint: "b is a long: one value occupying slot 2 and slot 3" }
       ],
       steps: [
-        { next: 0, stack: [], state: "running", line: 7,
-          desc: "this is in slot 0, a in slot 1, and b is a long spanning slots 2 and 3 — hence locals=4." },
-        { next: 1, stack: [{ v: a, t: "int", u: 1 }], state: "running", line: 7,
-          desc: "iload_1 pushes the int a, depth is 1." },
-        { next: 2, stack: [{ v: a, t: "long", u: 2 }], state: "running", line: 7,
-          desc: "i2l turns the int on top into a long: the same value now takes 2 units instead of 1." },
-        { next: 3, stack: [{ v: a, t: "long", u: 2 }, { v: b, t: "long", u: 2 }], state: "running", line: 7,
-          desc: "lload_2 pushes the long b, so two longs sit on the stack at once and depth reaches 4 — that is stack=4." },
-        { next: 4, stack: [{ v: r, t: "long", u: 2 }], state: "running", line: 7,
-          desc: "ladd pops both longs and pushes the sum, so depth drops back to 2." },
-        { next: -1, stack: [], state: "returned", line: 7, result: r,
-          desc: "lreturn hands the long result " + r + " to the caller and the frame pops off." }
+        { next: 0, stack: [], state: "running", line: 7 },
+        { next: 1, stack: [{ v: a, t: "int", u: 1 }], state: "running", line: 7 },
+        { next: 2, stack: [{ v: a, t: "long", u: 2 }], state: "running", line: 7 },
+        { next: 3, stack: [{ v: a, t: "long", u: 2 }, { v: b, t: "long", u: 2 }], state: "running", line: 7 },
+        { next: 4, stack: [{ v: r, t: "long", u: 2 }], state: "running", line: 7 },
+        { next: -1, stack: [], state: "returned", line: 7 }
       ]
     };
   }
@@ -421,12 +404,9 @@ function buildModel() {
       { slots: "0", slot: 0, name: "this", type: "Introduction", short: "", val: "ref" }
     ],
     steps: [
-      { next: 0, stack: [], state: "running", line: 11,
-        desc: "Next up is 0: ldc #7. Its offset is 0 yet the next instruction starts at 2 — because ldc takes two bytes itself." },
-      { next: 1, stack: [{ v: 1000000, t: "int", u: 1 }], state: "running", line: 11,
-        desc: "ldc pushes 1000000 from constant pool #7; byte 0x12 is the opcode and 0x07 is the index." },
-      { next: -1, stack: [], state: "returned", line: 11, result: 1000000,
-        desc: "ireturn returns 1000000 and the frame pops off. The offset 1 skipped between 0 and 2 is not a missing instruction." }
+      { next: 0, stack: [], state: "running", line: 11 },
+      { next: 1, stack: [{ v: 1000000, t: "int", u: 1 }], state: "running", line: 11 },
+      { next: -1, stack: [], state: "returned", line: 11 }
     ]
   };
 }
@@ -437,6 +417,7 @@ function buildModel() {
 
 let model = null;
 
+/* 模型文本都是硬编码英文，不含引号；这里只转义 & < >，避免破坏 innerHTML 与 title 属性。 */
 function esc(s) {
   return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 }
@@ -502,24 +483,27 @@ function renderCp(snap) {
   }).join("");
 }
 
-/* slot 编号作为格子外的表头；title 保留完整类型或配对提示。 */
+/* 竖表：表头固定一行；long 合并为一行并加倍高度。
+ * data-slot 既是行标识，也是 captureFrameRects() 里 before.locals 的 key（须等于 insn.slot）；
+ * data-group 供 lload_ 高亮定位 long 所在行，坐标仍按 data-slot 取同一行的 .lval；
+ * .lval 中心是芯片飞出的起点。
+ */
 function renderLocals() {
   const box = $("#locals");
-  box.style.setProperty("--slots", String(model.frame.locals));
-  box.innerHTML = model.locals.map((l) => {
-    const cls = "local" + (l.pair ? " pair pair-" + l.pair : "");
-    const group = l.group ? ' data-group="' + l.group + '"' : "";
-    return '<div class="local-col">' +
-      '<div class="local-head"><span class="num-slot" data-kind="slot">slot ' + l.slots + "</span></div>" +
-      '<div class="' + cls + '" data-slot="' + l.slot + '"' + group + ' title="' + esc(l.hint || l.type) + '">' +
-        '<span class="lname">' + l.name + "</span>" +
+  box.innerHTML =
+    '<div class="local-head"><span>Slot</span><span>Name</span><span>Value</span></div>' +
+    model.locals.map((l) => {
+      const cls = "local" + (l.wide ? " wide" : "");
+      const group = l.group ? ' data-group="' + l.group + '"' : "";
+      return '<div class="' + cls + '" data-slot="' + l.slot + '"' + group + ' title="' + esc(l.hint || l.type) + '">' +
+        '<span class="num-slot" data-kind="slot">' + esc(l.slots) + "</span>" +
+        '<span class="lname">' + esc(l.name) + "</span>" +
         '<span class="lval">' + esc(l.val) + "</span>" +
-      "</div>" +
-    "</div>";
-  }).join("");
+      "</div>";
+    }).join("");
 }
 
-/* 栈深按“单位”计，category 2 占 2 个单位；returned 状态切换灰化 class。 */
+/* 栈深按“单位”计，category 2 占 2 个单位；returned 状态切换灰化 class 与面板标题。 */
 function renderStack(snap) {
   const max = model.frame.stack;
   $("#rail").innerHTML = Array.from({ length: max }, (_, i) =>
@@ -535,6 +519,7 @@ function renderStack(snap) {
   st.textContent = snap.state === "returned" ? "returned" : "running";
   st.className = "frame-state" + (snap.state === "returned" ? " returned" : "");
   $(".frame-body").classList.toggle("returned", snap.state === "returned");
+  $("#frame-title").textContent = snap.state === "returned" ? "Discarded Frame" : "Current Frame";
   $("#frame-hint").textContent = model.title;
 }
 
@@ -546,10 +531,8 @@ function render() {
   renderCp(snap);
   renderLocals();
   renderStack(snap);
-  $("#description").innerHTML = snap.desc;
   $("#progress").textContent = "step " + state.step + " / " + (model.steps.length - 1);
-  $("#step").disabled = state.step >= model.steps.length - 1;
-  $("#run").disabled = state.step >= model.steps.length - 1;
+  syncControlState();
 }
 
 /* ------------------------------------------------------------------ */
@@ -558,7 +541,7 @@ function render() {
 
 /* 点击数字时按 data-kind 查这里；cp-gap 解释摘录中的省略号。 */
 const NUM_TEXT = {
-  offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. ldc occupies bytes 0 and 1, so the next instruction starts at 2.",
+  offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. <code>ldc</code> occupies bytes 0 and 1, so the next instruction starts at 2.",
   slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells.",
   cp: "<b>Constant pool index</b>: #7 is neither an offset nor a value — it indexes the 7th entry of the constant pool, and looking it up gives Integer 1000000.",
   unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum. The marks 1..stack are depth thresholds, not stack indices used by instructions; 0 means an empty stack.",
@@ -655,7 +638,7 @@ function ring(p, variant) {
   a.onfinish = () => d.remove();
 }
 
-/* 起点到终点的贝塞尔弧线；variant 决定蓝/橙/绿语义色。 */
+/* 起点到终点的贝塞尔弧线；variant 决定橙/绿语义色，未指定的 stack 走默认灰色。 */
 function drawArc(from, to, variant) {
   if (!fxOn() || !from || !to) return;
   const ns = "http://www.w3.org/2000/svg";
@@ -748,7 +731,7 @@ function pulse(el, cls) {
 /*
  * 播放“刚执行的指令”的动画：executed 是指令下标，before 是 render() 前的坐标。
  * 面板已经切到执行后的快照，动画负责补上刚才那条指令的搬运过程。
- * 新增动画种类：按 ins.kind 在这里加分支；CSS 语义色在 .fx-*。
+ * 新增动画种类：按 ins.kind 在这里加分支；CSS 语义色在 .fx-*.slot/.cp，stack 走默认灰。
  */
 function playFx(executed, before) {
   if (!fxOn() || executed < 0) return;
@@ -759,12 +742,13 @@ function playFx(executed, before) {
   pulse(insnEl, "fired");
   pulse(lineEl, "fired");
 
+  // 栈视觉上是 column-reverse，但 DOM 顺序仍是 push 顺序：最后一个元素就是栈顶。
   const cards = $$("#frame .stack .scard");
   const topCard = cards.length ? cards[cards.length - 1] : null;
   const to = topCard ? center(topCard) : null;
 
   if (ins.kind === "load") {
-    // long 占两个 slot：同时点亮两格，但芯片仍从起始 slot 出发。
+    // long 占两格，但竖表已合并为一行（data-slot 仍是起始 slot），芯片从这一行出发。
     const localEls = ins.group
       ? $$('#locals .local[data-group="' + ins.group + '"]')
       : [$('#locals .local[data-slot="' + ins.slot + '"]')];
@@ -850,16 +834,45 @@ function toggleRun() {
   stepForward();
 }
 
+/* 输入状态：非 big 且 step>0 后锁定入参；Apply 仅在非 big、step 0 且有未提交修改时可用。
+ * 用原始字符串比较，超范围输入也能被归一化。 */
+function hasPendingInputs() {
+  return $("#a").value !== String(state.a) || $("#b").value !== String(state.b);
+}
+
+function syncInputState() {
+  const isBig = state.method === "big";
+  const started = state.step > 0;
+  $("#a").disabled = isBig || started;
+  $("#b").disabled = isBig || started;
+  $("#apply").disabled = isBig || started || !hasPendingInputs();
+}
+
+/* 输入或步骤变化后统一同步控件：非 big 且有未提交输入时禁止 Step/Run。 */
+function syncControlState() {
+  syncInputState();
+  const atEnd = state.step >= model.steps.length - 1;
+  const blocked = state.method !== "big" && hasPendingInputs();
+  $("#step").disabled = atEnd || blocked;
+  $("#run").disabled = atEnd || blocked;
+}
+
+/* 方法相关的控件可见性：big 没有参数，连 Apply 一起隐藏。 */
+function syncMethodControls(m) {
+  const isBig = m === "big";
+  $("#fa").style.display = isBig ? "none" : "";
+  $("#fb").style.display = isBig ? "none" : "";
+  $("#apply").style.display = isBig ? "none" : "";
+  $("#fb").firstChild.textContent = (m === "sum" ? "b (long) " : "b ");
+}
+
 /* 切换方法：清空特效并回到 step 0；新增方法需同步 HTML 按钮和 initFromQuery() 白名单。 */
 function setMethod(m) {
   stopRun();
   clearFx();
   state.method = m;
   $$("#methods button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
-  const isBig = m === "big";
-  $("#fa").style.display = isBig ? "none" : "";
-  $("#fb").style.display = isBig ? "none" : "";
-  $("#fb").firstChild.textContent = (m === "sum" ? "b (long) " : "b ");
+  syncMethodControls(m);
   state.step = 0;
   model = buildModel();
   render();
@@ -875,7 +888,7 @@ function apply() {
   rebuild(false);
 }
 
-/* 控件事件：Step/Run/Reset/键盘；都先 stopRun 再改状态，避免计时器残留。 */
+/* 控件事件：方法切换/Apply/Step/Reset/键盘改状态前先 stopRun；Run 管理自己的 Run/Pause 切换，输入事件只同步控件状态。 */
 $("#methods").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-m]");
   if (b) setMethod(b.dataset.m);
@@ -884,8 +897,10 @@ $("#apply").addEventListener("click", apply);
 $("#step").addEventListener("click", () => { stopRun(); stepForward(); });
 $("#run").addEventListener("click", toggleRun);
 $("#reset").addEventListener("click", () => { stopRun(); clearFx(); state.step = 0; render(); });
-$("#a").addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
-$("#b").addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+$("#a").addEventListener("input", syncControlState);
+$("#b").addEventListener("input", syncControlState);
+$("#a").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#apply").disabled) apply(); });
+$("#b").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#apply").disabled) apply(); });
 
 $$(".toolbar button").forEach((btn) => btn.addEventListener("click", () => btn.blur()));
 document.addEventListener("keydown", (e) => {
@@ -893,6 +908,7 @@ document.addEventListener("keydown", (e) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (e.key === " " || e.key === "ArrowRight") {
     e.preventDefault();
+    if ($("#step").disabled) return;
     stopRun();
     stepForward();
   } else if (e.key === "r" || e.key === "R") {
@@ -922,10 +938,7 @@ function initFromQuery() {
   $("#a").value = String(state.a);
   $("#b").value = String(state.b);
   $$("#methods button").forEach((b) => b.classList.toggle("on", b.dataset.m === state.method));
-  const isBig = state.method === "big";
-  $("#fa").style.display = isBig ? "none" : "";
-  $("#fb").style.display = isBig ? "none" : "";
-  $("#fb").firstChild.textContent = (state.method === "sum" ? "b (long) " : "b ");
+  syncMethodControls(state.method);
   model = buildModel();
   const raw = parseInt(q.get("step"), 10);
   state.step = Number.isFinite(raw) ? Math.max(0, Math.min(raw, model.steps.length - 1)) : 0;
