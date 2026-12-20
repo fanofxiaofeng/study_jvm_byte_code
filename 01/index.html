@@ -5,499 +5,753 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>one frame, four instructions</title>
 <style>
+  /* 语义色：blue=byte offset，amber=slot index；green 只用于 returned 状态。帧值用普通黑色。 */
   :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #212121;
+    --muted: #6b7785;
+    --line: #e3e7ee;
     --blue: #1565c0;
     --blue-soft: #e8f0fe;
     --amber: #f4b400;
-    --amber-soft: #fff8e1;
+    --amber-soft: #fff3e0;
     --green: #2e7d32;
-    --ink: #1f2328;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --bg: #f6f8fb;
-    --card: #ffffff;
-    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --green-soft: #e8f5e9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
+    --fx-copy: 760ms;
+    --fx-land: 700ms;
+    --fx-fire: 760ms;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
-  .app { max-width: 1160px; margin: 0 auto; padding: 28px 22px 40px; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
   .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
-  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
-  .lead { margin: 0; color: var(--muted); font-size: 14px; }
-  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
-  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 16px 0 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-  .field { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
-  .field input { width: 112px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: #fff; }
-  .field input::-webkit-inner-spin-button, .field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
-  .btn:hover { border-color: #c9d2df; }
-  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-  .btn.primary:hover { background: #0d4fa0; }
-  .btn:disabled { opacity: .45; cursor: default; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .sub code { font-family: var(--mono); font-size: 12px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+
+  /* ---- toolbar ---- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 12px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--blue-soft); color: var(--blue); font-weight: 700; }
+  .field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+  .field input { width: 84px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: #fff; }
+  .field input:disabled { opacity: .55; cursor: default; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .btn:hover { border-color: #c9d3e0; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: default; }
   .spacer { flex: 1; }
-  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
-  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; }
-  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5; }
-  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
-  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-  .code { padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
-  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .progress { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+
+  /* ---- legend + info ---- */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
+  .numinfo code { font-family: var(--mono); font-weight: 600; }
+  .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
+  .numinfo b { color: var(--ink); }
+
+  /* ---- grid ---- */
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 12px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .card-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { font-size: 12.5px; margin: 0; letter-spacing: .02em; color: var(--muted); font-weight: 700; }
+  .hint { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  /* ---- source ---- */
+  .code { padding: 8px 0; font-family: var(--mono); font-size: 12.5px; }
+  .line { display: flex; gap: 10px; padding: 0 12px; white-space: pre; }
   .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
-  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .line.active .ln { color: var(--blue); }
-  .insns { padding: 6px 0; }
-  .insn { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline; }
-  .insn .off { color: #98a2b3; text-align: right; }
-  .insn .mn { color: var(--ink); }
-  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; }
-  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .insn.active .mn { color: var(--blue); font-weight: 700; }
-  .bytes { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; }
-  .brow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; }
-  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
-  .brow .chip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); background: #fafbfc; color: var(--ink); }
-  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
-  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
-  .brow .tex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
-  .frame { padding: 12px 14px 14px; }
-  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
-  .state { font-family: var(--mono); font-size: 10.5px; }
-  .state.running { color: var(--blue); }
-  .state.returned { color: var(--green); }
-  .frame-body { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
-  .frame-col { min-width: 0; }
-  .stack-col { min-width: 130px; }
-  .sublabel { font-size: 10px; color: var(--muted); margin: 8px 0 5px; letter-spacing: .02em; }
-  .locals { display: flex; flex-wrap: wrap; gap: 8px; }
-  .local { min-width: 100px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; padding: 6px 9px; }
-  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
-  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
-  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
-  .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
-  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 150px; }
-  .unitrow { display: flex; align-items: center; gap: 7px; }
-  .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
-  .cell { width: 100px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; }
-  .cell.filled { background: var(--blue-soft); border-color: #b9cdf1; }
-  .cell.int { background: #eef6ff; }
-  .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
-  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
-  .frame-note { margin-top: 8px; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11px; color: #2e5b32; line-height: 1.6; }
-  .frame-note b { color: var(--green); }
-  .result { margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .result b { color: var(--green); }
-  .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-  .description .k { color: var(--blue); font-weight: 700; }
-  .description .done { color: var(--green); font-weight: 700; }
-  @media (max-width: 980px) {
-    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
-    .col { display: contents; }
-    .card[data-order="1"] { order: 1; }
-    .card[data-order="2"] { order: 2; }
-    .card[data-order="3"] { order: 3; }
-    .card[data-order="4"] { order: 4; }
-    .app { padding: 20px 14px 32px; }
-    h1 { font-size: 22px; }
+  .line.on { background: var(--blue-soft); }
+  .line.fired { animation: fire var(--fx-fire) ease-out; }
+  @keyframes fire {
+    0% { background: var(--amber-soft); }
+    100% { background: transparent; }
   }
-  @media (max-width: 560px) {
-    .progress { width: 100%; }
-    .spacer { display: none; }
+
+  /* ---- instructions ---- */
+  /* Bytecode 四列：offset / bytes / mnemonic / note；高亮覆盖 mnemonic + note。 */
+  .insns { padding: 6px 0; }
+  .insn { display: grid; grid-template-columns: 34px 76px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0 4px 12px; font-family: var(--mono); font-size: 12.5px; }
+  .insn .off { width: 34px; padding-right: 10px; text-align: right; border-right: 1px solid var(--line); }
+  .insn-body { grid-column: 3; display: grid; grid-template-columns: minmax(96px, .8fr) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; padding: 0 12px 0 10px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .insn .mn { min-width: 0; }
+  .insn .note { color: var(--muted); font-size: 11.5px; min-width: 0; }
+  .insn.active .insn-body { background: var(--blue-soft); border-left-color: var(--blue); }
+  .insn.done { opacity: .55; }
+  .insn.fired .insn-body { animation: fire var(--fx-fire) ease-out; }
+  .chips { display: inline-flex; gap: 3px; }
+  .chip { font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: #f1f4f9; color: #4a5568; }
+
+  /* ---- numbers ---- */
+  .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
+  .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
+
+  /* ---- frame ---- */
+  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 196px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
+  .frame-state { grid-column: 1 / -1; grid-row: 1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
+  .frame-state.returned { background: var(--green-soft); color: var(--green); }
+  .frame-region { grid-row: 2; min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+  .locals-region { grid-column: 1; }
+  .stack-region { grid-column: 2; }
+  .region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .region-title { display: block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+  /* returned 表示帧已弹出：隐藏两个区域，改用 Frame popped 提示；Reset 只需重绘。 */
+  .frame-body.returned .frame-region { display: none; }
+  .frame-note { grid-column: 1 / -1; grid-row: 2; margin: 0; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; color: #2e5b32; line-height: 1.6; }
+  .frame-note b { color: var(--green); }
+  .frame-body:not(.returned) .frame-note { display: none; }
+  /* 局部变量表：一行一个 slot；表头固定，data-slot 供动画定位。 */
+  .locals { padding-top: 2px; font-family: var(--mono); font-size: 12.5px; }
+  .local-head, .local { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .local-head { padding: 0 8px 4px; color: var(--muted); font-size: 11px; }
+  .local { position: relative; min-height: 30px; padding: 5px 8px; border-top: 1px solid var(--line); background: #fff; }
+  .local:last-child { border-bottom: 1px solid var(--line); }
+  .local .num-slot { justify-self: start; min-width: 34px; text-align: center; }
+  .local .lname { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local .lval { font-weight: 400; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local.reading { animation: read var(--fx-copy) ease-out; }
+  @keyframes read {
+    0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+    30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
+    100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+  }
+  /* depth 是栈的度量注脚：放在卡片下方并右对齐，避免和栈顶值争视线。 */
+  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 8px 0 0; }
+  .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
+  .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
+  .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
+  .tick:hover { color: var(--blue); }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
+  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
+  .scard.wide { height: 52px; flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .scard.wide .v { flex: 1 0 100%; }
+  .scard.wide .t { flex: 1 0 100%; text-align: right; }
+  .scard .v { font-weight: 400; color: var(--ink); flex: 0 0 auto; }
+  .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scard.landed { animation: land var(--fx-land) ease-out; }
+  @keyframes land {
+    0% { box-shadow: 0 0 0 0 rgba(100,116,139,.45); transform: scale(.96); }
+    40% { box-shadow: 0 0 0 5px rgba(100,116,139,.12); transform: scale(1.03); }
+    100% { box-shadow: 0 0 0 0 rgba(100,116,139,0); transform: scale(1); }
+  }
+  .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
+
+  /* ---- fx layer ---- */
+  /* fixed + 视口坐标；临时节点由动画自行移除，Reset/切换时由 clearFx() 统一清理。 */
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
+  .fx-path.slot { stroke: var(--amber); }
+  .fx-path.cp { stroke: var(--green); }
+  .fx-token { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 12px; font-weight: 700; color: #fff; background: #374151; border: 1px solid #374151; border-radius: 7px; padding: 2px 7px; box-shadow: 0 4px 12px rgba(31,35,40,.28); white-space: nowrap; will-change: transform, opacity; }
+  .fx-token.slot { background: var(--amber); border-color: #e0a800; color: #3d2c00; box-shadow: 0 4px 12px rgba(180,140,0,.28); }
+  .fx-token.cp { background: var(--green); border-color: var(--green); box-shadow: 0 4px 12px rgba(46,125,50,.28); }
+  .fx-ring { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #94a3b8; }
+  .fx-ring.slot { border-color: var(--amber); }
+  .fx-ring.cp { border-color: var(--green); }
+  .fx-tip { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 9.5px; color: #4b5563; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 2px 5px; white-space: nowrap; will-change: transform, opacity; }
+  .fx-tip.slot { color: #8a5a00; border-color: #e0a800; }
+  .fx-tip.cp { color: var(--green); border-color: var(--green); }
+  .fx-expr { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #3d2c00; background: var(--amber-soft); border: 1px solid #e0a800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+  @media (max-width: 1080px) {
+    .frame-body { grid-template-columns: 1fr; }
+    .frame-state, .frame-region { grid-column: 1; grid-row: auto; }
+  }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .insn { grid-template-columns: 30px 64px minmax(0, 1fr); column-gap: 8px; }
+    .insn .off { width: 30px; padding-right: 8px; }
+    .insn-body { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .line.fired, .insn.fired .insn-body, .local.reading, .scard.landed { animation: none; }
   }
 </style>
 </head>
 <body>
-<div class="app">
-  <header>
-    <div class="eyebrow">JVMS 2.6 · ONE FRAME</div>
-    <h1>one frame, four instructions</h1>
-    <p class="lead">
-      <code>SimpleAdder.add(int a, int b)</code> has four bytecode instructions. Change <code>a</code> and
-      <code>b</code>, then step through the locals and the operand stack.
-    </p>
-  </header>
+<div class="wrap">
+  <div class="eyebrow">JVMS 2.6 · ONE FRAME</div>
+  <h1>one frame, four instructions</h1>
+  <div class="sub"><code>SimpleAdder.add(int a, int b)</code> has four bytecode instructions. Change <code>a</code> and <code>b</code>, then step through the locals and the operand stack.</div>
 
-  <section class="controls" aria-label="controls">
-    <label class="field">a <input id="a" type="number" value="7" step="1" inputmode="numeric"></label>
-    <label class="field">b <input id="b" type="number" value="8" step="1" inputmode="numeric"></label>
+  <div class="toolbar">
+    <label class="field">a <input id="a" type="number" value="7" step="1"></label>
+    <label class="field">b <input id="b" type="number" value="8" step="1"></label>
     <button id="apply" class="btn">Apply</button>
-    <div class="spacer"></div>
     <button id="step" class="btn primary">Step ▶</button>
     <button id="run" class="btn">Run</button>
     <button id="reset" class="btn">Reset</button>
-    <span id="progress" class="progress">step 0 / 4</span>
-  </section>
+    <span class="spacer"></span>
+    <span class="progress" id="progress">step 0 / 4</span>
+    <label class="toggle"><input id="fx-toggle" type="checkbox" checked> Animation</label>
+  </div>
 
-  <section id="description" class="description" aria-live="polite"></section>
-
-  <main class="grid">
+  <div class="grid">
     <div class="col">
-      <section class="card" data-order="1">
-        <div class="card-head"><h2>source</h2><span class="hint">javac -g</span></div>
-        <div id="source" class="code"></div>
+      <section class="card-box">
+        <div class="card-head"><h2>SimpleAdder.java</h2><span class="hint" id="src-hint"></span></div>
+        <div class="code" id="source"></div>
       </section>
-      <section class="card" data-order="2">
-        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -v</span></div>
-        <div id="insns" class="insns"></div>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Bytecode</h2><span class="hint" id="bc-hint"></span></div>
+        <div class="insns" id="insns"></div>
       </section>
+
     </div>
 
     <div class="col">
-      <section class="card" data-order="3">
-        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
-        <div id="frame" class="frame"></div>
-      </section>
-      <section class="card" data-order="4">
-        <div class="card-head"><h2>bytes</h2></div>
-        <div id="bytes" class="bytes"></div>
+      <section class="card-box" id="frame">
+        <div class="card-head"><h2 id="frame-title">Current Frame</h2><span class="hint" id="frame-hint"></span></div>
+        <div class="frame-body" id="frame-body">
+          <span class="frame-state" id="frame-state">running</span>
+          <div class="frame-region locals-region">
+            <div class="region-head">
+              <span class="region-title">Local Variable Table</span>
+            </div>
+            <div class="locals" id="locals"></div>
+          </div>
+          <div class="frame-region stack-region">
+            <div class="region-head">
+              <span class="region-title">Operand Stack</span>
+            </div>
+            <div class="stackwrap">
+              <div class="rail" id="rail"></div>
+              <div class="stack" id="stack"></div>
+            </div>
+            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span id="depth">depth = 0 / 2</span></div>
+          </div>
+          <div class="frame-note" id="frame-note"></div>
+        </div>
       </section>
     </div>
-  </main>
+  </div>
 </div>
+
+<div id="fx-layer" aria-hidden="true"></div>
 
 <script>
 "use strict";
 
+/* DOM 简写：$$ 返回真数组，方便直接 .map() / .forEach()。 */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+
 /*
- * JVM frame demo — SimpleAdder.add(int a, int b)
- * =================================================
- * A dependency-free, single-page visualizer for the first article of the
- * series. The UI is English; the companion article is Chinese.
- *
- * Data flow:
- *   1. `state` stores the two inputs, the current step, and the Run timer.
- *   2. `buildModel(a, b)` returns a fresh model for the current inputs:
- *      source lines, 4 instructions, locals, and one snapshot per state
- *      (initial frame + 4 instruction steps).
- *   3. `render()` rebuilds the model and repaints the DOM from
- *      `model.snaps[state.step]`.
- *
- * To modify the demo:
- *   - edit `source`, `insns`, `locals`, `maxDepth` and `snaps` in buildModel();
- *   - each snapshot's `stack` is ordered bottom -> top;
- *   - `snap.active` is the **next** instruction to execute (the highlighted
- *     row); it is -1 after the last instruction;
- *   - `renderSource()` highlights source line index 2 (the `return` line);
- *     update it if the source array changes;
- *   - `maxDepth` must be >= the longest stack in any snapshot.
+ * 维护入口速查：
+ * - 改颜色：CSS :root 的 --blue/--amber/--green 与 .num-* / .fx-*
+ * - 改指令/栈快照：buildModel() 的 insns / steps / locals / frame
+ * - 改面板：Bytecode 四列在 .insn / insnHtml()；帧在 renderLocals() / renderStack()
+ * - 改返回后表现：renderStack() 里的 Frame popped 提示和 .frame-note
+ * - 改动画：FX + playFx()；清场 clearFx()
+ * - 配图只覆盖 SimpleAdder.add 的 iadd 动画：仅当布局或 iadd 动画变化时才需重截
  */
 
-/* ---------- constants and mutable state ---------- */
+/* ------------------------------------------------------------------ */
+/* 1. 源码与 SimpleAdder.add 的模型                                     */
+/* ------------------------------------------------------------------ */
 
-// Java int is 32-bit. Keep user input and iadd results in this range so the
-// demo matches the JVM instead of JavaScript's Number behavior.
-const INT_MIN = -2147483648;
-const INT_MAX = 2147483647;
+const SOURCE = [
+  "public class SimpleAdder {",
+  "    public int add(int a, int b) {",
+  "        return a + b;",
+  "    }",
+  "}"
+];
 
+/*
+ * 已提交状态源：step 指向“即将执行”的快照；timer 仅在自动播放时非空。
+ * 输入框里的未提交值只在 Apply/hasPendingInputs() 中使用，不直接改写 state。
+ */
 const state = { a: 7, b: 8, step: 0, timer: null };
-// `timer` is null when idle; otherwise it is the interval id for Run.
-let model = buildModel(state.a, state.b);
 
-/* ---------- DOM handles (ids must match the HTML above) ---------- */
-
-const $ = (id) => document.getElementById(id);
-const aInput = $("a");
-const bInput = $("b");
-const applyBtn = $("apply");
-const stepBtn = $("step");
-const runBtn = $("run");
-const resetBtn = $("reset");
-const progress = $("progress");
-const description = $("description");
-const frameState = $("frame-state");
-
-// Clamp a user-entered value to a Java int; empty/invalid input uses fallback.
-function normalizeInt(value, fallback) {
-  if (value === null || value === undefined || String(value).trim() === "") return fallback;
-  const n = Number(value);
-  if (!Number.isFinite(n) || !Number.isInteger(n)) return fallback;
-  return Math.max(INT_MIN, Math.min(INT_MAX, n));
+/* JS Number 不是 int32；normalizeInt() 先按文章规则处理空值/非整数，再夹到这里。 */
+function clampInt(n) {
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-2147483648, Math.min(2147483647, Math.trunc(n)));
 }
 
-// Escape text before putting it into an innerHTML template.
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-// A value on the operand stack.
-//   text:  shown in the cell
-//   kind:  "int" colors the cell as an int (currently only styling)
-//   fresh: true for the value just pushed at this step
-function sv(text, kind, fresh = false) { return { text, kind, fresh }; }
-
-// One visual step.
-//   active:  index of the next instruction to execute, or -1 when done
-//   stack:   bottom -> top
-//   desc:    status line shown under the controls
-//   returned: true only after ireturn has popped the frame
-function snap(active, stack, desc, returned = false) {
-  return { active, stack, desc, returned };
-}
-
-/* ---------- model construction ---------- */
-
-function buildModel(a, b) {
-  // `iadd` works on 32-bit ints: (a + b) | 0 reproduces Java's overflow.
-  const sum = (a + b) | 0;
-  const insns = [
-    { off: 0, text: "iload_1", detail: "push a (slot 1)", bytes: ["1b"], cp: null },
-    { off: 1, text: "iload_2", detail: "push b (slot 2)", bytes: ["1c"], cp: null },
-    { off: 2, text: "iadd", detail: "pop 2, push sum", bytes: ["60"], cp: null },
-    { off: 3, text: "ireturn", detail: "return sum", bytes: ["ac"], cp: null }
-  ];
-
+/*
+ * SimpleAdder.add 的模型：4 条指令、3 个 slot、5 个快照。
+ * steps[i] 是执行完第 i-1 条指令后的状态；next 指向下一条待执行指令。
+ * next=-1 表示 ireturn 已执行、帧已弹出；result 是返回给调用方的值。
+ */
+function buildModel() {
+  const a = state.a;
+  const b = state.b;
+  const r = (a + b) | 0; // iadd 按 int32 回绕，和 Java int 一致
   return {
-    label: "SimpleAdder.add(int a, int b)",
     title: "SimpleAdder.add(int a, int b)",
-    source: [
-      "class SimpleAdder {",
-      "    public int add(int a, int b) {",
-      "        return a + b;",
-      "    }",
-      "}"
+    frame: { stack: 2, locals: 3, args: 3 },
+    insns: [
+      { off: 0, hex: ["1b"], text: "iload_1", slot: 1, desc: "push a from slot 1", kind: "load", line: 3 },
+      { off: 1, hex: ["1c"], text: "iload_2", slot: 2, desc: "push b from slot 2", kind: "load", line: 3 },
+      { off: 2, hex: ["60"], text: "iadd", desc: "pop two ints, push sum", kind: "add", line: 3 },
+      { off: 3, hex: ["ac"], text: "ireturn", desc: "pop result, frame ends", kind: "return", line: 3 }
     ],
-    // The stack peaks at iload_2 (a and b are both on the stack).
-    maxDepth: 2,
     locals: [
-      { name: "this", type: "ref", value: "ref" },
-      { name: "a", type: "int", value: String(a) },
-      { name: "b", type: "int", value: String(b) }
+      { slots: "0", slot: 0, name: "this", type: "SimpleAdder", val: "ref" },
+      { slots: "1", slot: 1, name: "a", type: "int", val: String(a) },
+      { slots: "2", slot: 2, name: "b", type: "int", val: String(b) }
     ],
-    insns,
-    // Each snapshot is the state *before* the highlighted instruction runs:
-    // step 0 waits for iload_1, step 1 waits for iload_2, ..., and the last
-    // snapshot (active = -1) is the state after ireturn.
-    snaps: [
-      snap(0, [], "iload_1 — push a from slot 1; depth 0 → 1."),
-      snap(1, [sv(String(a), "int", true)], "iload_2 — push b from slot 2; depth 1 → 2."),
-      snap(2, [sv(String(a), "int"), sv(String(b), "int", true)], "iadd — pop a and b, push a + b; depth 2 → 1."),
-      snap(3, [sv(String(sum), "int", true)], "ireturn — return the sum to the caller; frame popped."),
-      snap(-1, [], `ireturn returned ${sum}; frame popped.`, true)
+    steps: [
+      { next: 0, stack: [], state: "running", line: 3 },
+      { next: 1, stack: [{ v: a, t: "int", u: 1 }], state: "running", line: 3 },
+      { next: 2, stack: [{ v: a, t: "int", u: 1 }, { v: b, t: "int", u: 1 }], state: "running", line: 3 },
+      { next: 3, stack: [{ v: r, t: "int", u: 1 }], state: "running", line: 3 },
+      { next: -1, stack: [], state: "returned", line: 3, result: r }
     ]
   };
 }
 
-/* ---------- rendering ---------- */
+/* ------------------------------------------------------------------ */
+/* 2. 渲染                                                             */
+/* ------------------------------------------------------------------ */
 
-function lastStep() { return model.snaps.length - 1; }
+let model = null;
 
-// Rebuild the model on every render so Apply/Reset always paint from the
-// current a/b values. The model is tiny, so this is simpler than patching.
-function render() {
-  model = buildModel(state.a, state.b);
-  const s = model.snaps[state.step];
-
-  renderSource(s);
-  renderInsns(s);
-  renderBytes(s);
-  renderFrame(s);
-
-  progress.textContent = `step ${state.step} / ${lastStep()}`;
-  description.innerHTML = s.returned
-    ? `<span class="done">done</span> · ${esc(s.desc)}`
-    : `<span class="k">next</span> · ${esc(s.desc)}`;
-
-  const ended = state.step >= lastStep();
-  const running = state.timer !== null;
-  stepBtn.disabled = ended || running;
-  runBtn.disabled = ended || running;
-  resetBtn.disabled = false;
+/* 模型文本都是硬编码英文，不含引号；这里只转义 & < >，避免破坏 innerHTML 与 title 属性。 */
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 }
 
-function renderSource(s) {
-  $("source").innerHTML = model.source.map((text, i) => {
-    // Source line 3 (0-based index 2) is `return a + b;`.
-    const on = s.active >= 0 && i === 2;
-    return `<div class="line${on ? " active" : ""}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
+/* 源码高亮：returned 后不再高亮源码行，配合 Frame popped 提示表示调用已结束。 */
+function renderSource(snap) {
+  const box = $("#source");
+  box.innerHTML = SOURCE.map((line, i) => {
+    const n = i + 1;
+    const on = snap.state !== "returned" && n === snap.line;
+    return '<div class="line' + (on ? " on" : "") + '" data-line="' + n + '"><span class="ln">' + n + "</span>" +
+      (esc(line) || "&nbsp;") + "</div>";
   }).join("");
+  $("#src-hint").textContent = "executing " + model.title;
 }
 
-// Highlight the next instruction to execute.
-function renderInsns(s) {
-  $("insns").innerHTML = model.insns.map((ins, i) => {
-    const on = i === s.active;
-    return `<div class="insn${on ? " active" : ""}">
-      <span class="off">${ins.off}</span>
-      <span class="mn">${esc(ins.text)}</span>
-      <span class="detail">${esc(ins.detail)}</span>
-    </div>`;
+/* Bytecode 四列：offset / 0x.. / mnemonic / note。 */
+function insnHtml(ins) {
+  const chips = '<span class="chips">' + ins.hex.map((h) => '<span class="chip">0x' + h + "</span>").join("") + "</span>";
+  return '<span class="off num-offset">' + ins.off + "</span>" +
+    chips +
+    '<span class="insn-body"><span class="mn">' + esc(ins.text) + "</span>" +
+      '<span class="note">// ' + esc(ins.desc) + "</span></span>";
+}
+
+/* active 是下一条待执行指令；done 是已经执行过的指令。 */
+function renderInsns(snap) {
+  const box = $("#insns");
+  box.innerHTML = model.insns.map((ins, i) => {
+    const cls = "insn" + (i === snap.next ? " active" : "") + (snap.next === -1 || i < snap.next ? " done" : "");
+    return '<div class="' + cls + '" data-i="' + i + '">' + insnHtml(ins) + "</div>";
   }).join("");
+  $("#bc-hint").textContent = "stack=" + model.frame.stack + " · locals=" + model.frame.locals +
+    " · args_size=" + model.frame.args;
 }
 
-// Hex bytes for each instruction (displayed with a 0x prefix); the active
-// instruction's row is tinted.
-function renderBytes(s) {
-  $("bytes").innerHTML = model.insns.map((ins, i) => {
-    const on = i === s.active;
-    const chips = ins.bytes.map((b) => `<span class="chip opcode">0x${b}</span>`).join("");
-    return `<div class="brow${on ? " active" : ""}">
-      <span class="off">${ins.off}</span>
-      <span>${chips}</span>
-      <span class="tex">${esc(ins.text)}</span>
-    </div>`;
-  }).join("");
+/* 竖表：表头固定一行；data-slot 是 captureFrameRects() 的 key，.lval 中心是芯片飞出的起点。 */
+function renderLocals() {
+  const box = $("#locals");
+  box.innerHTML =
+    '<div class="local-head"><span>Slot</span><span>Name</span><span>Value</span></div>' +
+    model.locals.map((l) => {
+      return '<div class="local" data-slot="' + l.slot + '" title="' + esc(l.type) + '">' +
+        '<span class="num-slot">' + esc(l.slots) + "</span>" +
+        '<span class="lname">' + esc(l.name) + "</span>" +
+        '<span class="lval">' + esc(l.val) + "</span>" +
+      "</div>";
+    }).join("");
 }
 
-// Locals are a fixed row of slot cards; the operand stack is drawn bottom-up
-// with `maxDepth` rows (empty rows are blank).
-function renderFrame(s) {
-  const stateText = s.returned ? "returned" : "running";
-  frameState.textContent = stateText;
-  frameState.className = `hint ${stateText}`;
-
-  // After ireturn the frame is gone; show a short note instead of stale
-  // locals/stack cells.
-  if (s.returned) {
-    const sum = (state.a + state.b) | 0;
-    $("frame").innerHTML = `
-      <div class="frame-head">
-        <span class="mname">${esc(model.title)}</span>
-        <span class="state returned">returned</span>
-      </div>
-      <div class="frame-note">
-        <b>Frame popped.</b> ireturn returned ${esc(String(sum))} to the caller;
-        this frame's local variable table and operand stack no longer exist.
-      </div>
-    `;
-    return;
+/* 栈深按“单位”计；returned 状态隐藏区域，改用 Frame popped 提示。 */
+function renderStack(snap) {
+  const max = model.frame.stack;
+  $("#rail").innerHTML = Array.from({ length: max }, (_, i) =>
+    '<div class="tick">' + (i + 1) + "</div>").join("");
+  const stack = snap.stack;
+  $("#stack").innerHTML = stack.length
+    ? stack.map((v) => '<div class="scard"><span class="v">' + esc(v.v) + '</span><span class="t">' + esc(v.t) + "</span></div>").join("")
+    : '<div class="empty">(empty)</div>';
+  const depth = stack.reduce((s, v) => s + v.u, 0);
+  $("#depth").textContent = "depth = " + depth + " / " + max;
+  const returned = snap.state === "returned";
+  const st = $("#frame-state");
+  st.textContent = returned ? "returned" : "running";
+  st.className = "frame-state" + (returned ? " returned" : "");
+  $("#frame-body").classList.toggle("returned", returned);
+  $("#frame-title").textContent = returned ? "Frame popped" : "Current Frame";
+  $("#frame-hint").textContent = model.title;
+  if (returned) {
+    $("#frame-note").innerHTML = "<b>Frame popped.</b> ireturn returned " + esc(String(snap.result)) +
+      " to the caller; this frame's local variable table and operand stack no longer exist.";
   }
+}
 
-  const locals = model.locals.map((l, i) => `<div class="local">
-    <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
-    <div class="lval">${esc(l.value)}</div>
-    <div class="lslot">slot ${i}</div>
-  </div>`).join("");
+/* 所有面板统一从 model.steps[state.step] 重绘，避免各面板状态漂移。 */
+function render() {
+  const snap = model.steps[state.step];
+  renderSource(snap);
+  renderInsns(snap);
+  renderLocals();
+  renderStack(snap);
+  $("#progress").textContent = "step " + state.step + " / " + (model.steps.length - 1);
+  syncControlState();
+}
 
-  const cells = [];
-  for (let u = 0; u < model.maxDepth; u++) {
-    const val = s.stack[u];
-    if (val) {
-      cells.push(`<div class="unitrow">
-        <span class="unitlabel">unit ${u}</span>
-        <div class="cell filled ${val.kind === "int" ? "int" : ""}${val.fresh ? " fresh" : ""}">${esc(val.text)}</div>
-      </div>`);
-    } else {
-      cells.push(`<div class="unitrow">
-        <span class="unitlabel">unit ${u}</span>
-        <div class="cell"></div>
-      </div>`);
+/* ------------------------------------------------------------------ */
+/* 3. 动画                                                             */
+/* ------------------------------------------------------------------ */
+
+/* 动画时长（ms）；下方的 --fx-* 由这里同步，改节奏时要一起看 CSS。 */
+const FX = {
+  token: 640, tokenShort: 560, fade: 160, arc: 720, ring: 340,
+  copyPulse: 700, landPulse: 620, firePulse: 700,
+  stagger: 140, landDelay: 420, expr: 720, run: 1150
+};
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty("--fx-copy", FX.copyPulse + "ms");
+rootStyle.setProperty("--fx-land", FX.landPulse + "ms");
+rootStyle.setProperty("--fx-fire", FX.firePulse + "ms");
+
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fxLayer = $("#fx-layer");
+const fxTimers = new Set();
+function fxLater(fn, ms) {
+  const id = window.setTimeout(() => { fxTimers.delete(id); fn(); }, ms);
+  fxTimers.add(id);
+  return id;
+}
+/*
+ * 清掉临时特效：定时器、overlay 动画、元素动画和 fired/reading/landed 类。
+ * 不要在这里移除 .returned：那是帧状态，不是特效。
+ */
+function clearFx() {
+  fxTimers.forEach((id) => clearTimeout(id));
+  fxTimers.clear();
+  fxLayer.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  fxLayer.replaceChildren();
+  const fb = $(".frame-body");
+  if (fb) fb.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $$(".fired, .reading, .landed").forEach((el) => el.classList.remove("fired", "reading", "landed"));
+}
+
+/* 动画开关持久化；系统要求减少动态效果时强制关闭。 */
+const fxToggle = $("#fx-toggle");
+try { fxToggle.checked = localStorage.getItem("article01-fx") !== "0"; } catch (e) { /* ignore */ }
+if (reduceMotion) { fxToggle.checked = false; fxToggle.disabled = true; }
+fxToggle.addEventListener("change", () => {
+  try { localStorage.setItem("article01-fx", fxToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  clearFx();
+});
+function fxOn() { return !reduceMotion && fxToggle.checked; }
+
+function center(el) {
+  if (!el) return { x: 0, y: 0 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/*
+ * 必须在 render() 之前调用：渲染会重建 locals / stack 的 DOM。
+ * 坐标用 getBoundingClientRect() 取视口坐标，因为 #fx-layer 是 fixed 定位。
+ */
+function captureFrameRects() {
+  const locals = {};
+  $$("#locals .local").forEach((el) => {
+    locals[el.dataset.slot] = center(el.querySelector(".lval") || el);
+  });
+  const stack = $$("#frame .stack .scard").map(center);
+  return { locals, stack };
+}
+
+/* 落点处的扩散圈。 */
+function ring(p, variant) {
+  if (!fxOn()) return;
+  const d = document.createElement("div");
+  d.className = "fx-ring" + (variant ? " " + variant : "");
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([{ transform: "scale(.4)", opacity: .9 }, { transform: "scale(2)", opacity: 0 }],
+    { duration: FX.ring, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+/* 起点到终点的贝塞尔弧线；slot 用橙色，stack 走默认灰色。 */
+function drawArc(from, to, variant) {
+  if (!fxOn() || !from || !to) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "fx-svg");
+  const path = document.createElementNS(ns, "path");
+  const lift = Math.min(36, 12 + Math.abs(to.y - from.y) * .12);
+  path.setAttribute("d", "M " + from.x + " " + from.y +
+    " C " + (from.x + (to.x - from.x) * .3) + " " + (from.y - lift) + ", " +
+    ((from.x + to.x) / 2) + " " + (to.y - lift) + ", " + to.x + " " + to.y);
+  path.setAttribute("class", "fx-path" + (variant ? " " + variant : ""));
+  svg.appendChild(path);
+  fxLayer.appendChild(svg);
+  const len = Math.ceil(path.getTotalLength());
+  if (!len) { svg.remove(); return; }
+  path.style.strokeDasharray = String(len);
+  path.style.strokeDashoffset = String(len);
+  const a = path.animate([
+    { strokeDashoffset: len, opacity: 0 },
+    { strokeDashoffset: 0, opacity: .85, offset: .55 },
+    { strokeDashoffset: 0, opacity: 0 }
+  ], { duration: FX.arc, easing: "ease-out" });
+  a.onfinish = () => svg.remove();
+}
+
+/* 值芯片：从起点飞到终点，可带说明标签；结束后淡出并移除节点。 */
+function flyValue(from, to, text, opts) {
+  if (!fxOn() || !from || !to) return;
+  opts = opts || {};
+  const tok = document.createElement("div");
+  tok.className = "fx-token" + (opts.variant ? " " + opts.variant : "");
+  tok.textContent = String(text);
+  fxLayer.appendChild(tok);
+  const w = tok.offsetWidth, h = tok.offsetHeight;
+  const at = (p, s) => "translate(" + (p.x - w / 2) + "px," + (p.y - h / 2) + "px) scale(" + s + ")";
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 16 };
+  const dur = opts.duration || FX.token;
+  const a = tok.animate([
+    { transform: at(from, .6), opacity: 0 },
+    { transform: at(mid, 1.1), opacity: 1, offset: .45 },
+    { transform: at(to, .85), opacity: 1 }
+  ], { duration: dur, easing: "cubic-bezier(.3,.05,.25,1)", fill: "forwards" });
+  if (opts.tip) {
+    const tip = document.createElement("div");
+    tip.className = "fx-tip" + (opts.variant ? " " + opts.variant : "");
+    tip.textContent = opts.tip;
+    fxLayer.appendChild(tip);
+    const ta = tip.animate([
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 30) + "px)", opacity: 0 },
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 42) + "px)", opacity: 1, offset: .35 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 42) + "px)", opacity: 1, offset: .8 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 36) + "px)", opacity: 0 }
+    ], { duration: dur, easing: "ease-out", fill: "forwards" });
+    ta.onfinish = () => tip.remove();
+  }
+  a.onfinish = () => {
+    ring(to, opts.variant);
+    const out = tok.animate([{ opacity: 1, transform: at(to, .85) }, { opacity: 0, transform: at(to, .6) }],
+      { duration: FX.fade });
+    out.onfinish = () => tok.remove();
+  };
+}
+
+/* 结果表达式浮层，例如 7 + 5 = 12。 */
+function exprAt(p, text) {
+  const d = document.createElement("div");
+  d.className = "fx-expr";
+  d.textContent = text;
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([
+    { opacity: 0, transform: "translate(-50%,-140%)" },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .3 },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .75 },
+    { opacity: 0, transform: "translate(-50%,-160%)" }
+  ], { duration: FX.expr, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+/* 加一次性高亮类；到期由 fxLater 清理，Reset 时也会统一清掉。 */
+function pulse(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  fxLater(() => el.classList.remove(cls), FX.firePulse + 80);
+}
+
+/*
+ * 播放“刚执行的指令”的动画：executed 是指令下标，before 是 render() 前的坐标。
+ * 面板已经切到执行后的快照，动画负责补上刚才那条指令的搬运过程。
+ * 这里只处理 load 和 add；ireturn 由 Frame popped 提示收尾。
+ */
+function playFx(executed, before) {
+  if (!fxOn() || executed < 0) return;
+  const ins = model.insns[executed];
+  before = before || { locals: {}, stack: [] };
+  const insnEl = $$("#insns .insn")[executed];
+  const lineEl = $('#source .line[data-line="' + ins.line + '"]');
+  pulse(insnEl, "fired");
+  pulse(lineEl, "fired");
+
+  // 栈视觉上是 column-reverse，但 DOM 顺序仍是 push 顺序：最后一个元素就是栈顶。
+  const cards = $$("#frame .stack .scard");
+  const topCard = cards.length ? cards[cards.length - 1] : null;
+  const to = topCard ? center(topCard) : null;
+
+  if (ins.kind === "load") {
+    const localEl = $('#locals .local[data-slot="' + ins.slot + '"]');
+    if (localEl) pulse(localEl, "reading");
+    const from = before.locals[ins.slot];
+    if (topCard && from) {
+      const value = String(ins.slot === 1 ? state.a : state.b);
+      drawArc(from, to, "slot");
+      flyValue(from, to, value, { variant: "slot", tip: "slot " + ins.slot + " → stack" });
+      pulse(topCard, "landed");
+    }
+  } else if (ins.kind === "add") {
+    const prevStack = model.steps[state.step - 1].stack;
+    const fromA = before.stack[before.stack.length - 2];
+    const fromB = before.stack[before.stack.length - 1];
+    if (topCard && fromA && fromB) {
+      const valA = String(prevStack[prevStack.length - 2] ? prevStack[prevStack.length - 2].v : "");
+      const valB = String(prevStack[prevStack.length - 1] ? prevStack[prevStack.length - 1].v : "");
+      const result = model.steps[state.step].stack[0];
+      // 两枚值芯片来自执行前的栈快照；结果表达式浮在栈顶上方。
+      drawArc(fromB, to, "stack");
+      flyValue(fromA, to, valA, { variant: "stack", duration: FX.tokenShort, tip: ins.text });
+      fxLater(() => flyValue(fromB, to, valB, { variant: "stack", duration: FX.tokenShort, tip: ins.text }), FX.stagger);
+      fxLater(() => pulse(topCard, "landed"), FX.landDelay);
+      exprAt(center(topCard), state.a + " + " + state.b + " = " + (result ? result.v : ""));
     }
   }
-
-  // The displayed return value must wrap the same way as iadd.
-  const result = s.returned ? `<div class="result">return value: <b>${esc(String((state.a + state.b) | 0))}</b></div>` : "";
-
-  $("frame").innerHTML = `
-    <div class="frame-head">
-      <span class="mname">${esc(model.title)}</span>
-      <span class="state ${s.returned ? "returned" : "running"}">${stateText}</span>
-    </div>
-    <div class="frame-body">
-      <div class="frame-col">
-        <div class="sublabel">local variable table</div>
-        <div class="locals">${locals}</div>
-      </div>
-      <div class="frame-col stack-col">
-        <div class="sublabel">operand stack</div>
-        <div class="stack">${cells.join("")}</div>
-        <div class="depth">depth ${s.stack.length} / ${model.maxDepth}</div>
-        ${result}
-      </div>
-    </div>
-  `;
 }
 
-/* ---------- controls ---------- */
+/* ------------------------------------------------------------------ */
+/* 4. 控制                                                             */
+/* ------------------------------------------------------------------ */
 
-// Execute the highlighted instruction (move to the next snapshot).
-function step() {
-  if (state.timer !== null || state.step >= lastStep()) return;
+/* 重建模型并重绘；keepStep=false 用于 Apply，从 step 0 重新开始。 */
+function rebuild(keepStep) {
+  clearFx();
+  const oldStep = state.step;
+  model = buildModel();
+  state.step = keepStep ? Math.min(oldStep, model.steps.length - 1) : 0;
+  render();
+}
+
+/* 单步：先抓旧坐标，再推进 step 并重绘，最后播放动画。 */
+function stepForward() {
+  if (state.step >= model.steps.length - 1) return;
+  const executed = model.steps[state.step].next;
+  const before = captureFrameRects();
   state.step += 1;
   render();
-  if (state.step >= lastStep()) stop();
+  playFx(executed, before);
 }
 
-// Auto-play one step every 800 ms until ireturn.
-function run() {
-  if (state.timer !== null || state.step >= lastStep()) return;
-  state.timer = setInterval(() => {
-    if (state.step >= lastStep()) { stop(); return; }
-    state.step += 1;
-    render();
-    if (state.step >= lastStep()) stop();
-  }, 800);
-  render();
-}
-
-// Clear the Run interval; safe to call when idle.
-function stop() {
-  if (state.timer !== null) {
+function stopRun() {
+  if (state.timer) {
     clearInterval(state.timer);
     state.timer = null;
+    $("#run").textContent = "Run";
   }
-  render();
 }
 
-// Go back to the "frame pushed" snapshot (step 0).
-function reset() {
-  stop();
-  state.step = 0;
-  render();
+/* 自动播放：setInterval 驱动单步；按钮在 Run / Pause 之间切换。 */
+function toggleRun() {
+  if (state.timer) { stopRun(); return; }
+  if (state.step >= model.steps.length - 1) return;
+  $("#run").textContent = "Pause";
+  state.timer = setInterval(() => {
+    if (state.step >= model.steps.length - 1) { stopRun(); return; }
+    stepForward();
+  }, FX.run);
+  stepForward();
 }
 
-// Apply the a/b inputs, clamp them to int, and restart at step 0.
+/* 输入状态：step>0 后锁定入参；Apply 仅在 step 0 且有未提交修改时可用。
+ * 用原始字符串比较，超范围输入也能被归一化。 */
+function hasPendingInputs() {
+  return $("#a").value !== String(state.a) || $("#b").value !== String(state.b);
+}
+
+function syncInputState() {
+  const started = state.step > 0;
+  $("#a").disabled = started;
+  $("#b").disabled = started;
+  $("#apply").disabled = started || !hasPendingInputs();
+}
+
+/* 输入或步骤变化后统一同步控件：有未提交输入时禁止 Step/Run。 */
+function syncControlState() {
+  syncInputState();
+  const atEnd = state.step >= model.steps.length - 1;
+  const blocked = hasPendingInputs();
+  $("#step").disabled = atEnd || blocked;
+  $("#run").disabled = atEnd || blocked;
+}
+
+/* 文章规则：空值/非数字/非整数回到默认值，其余夹到 int32。 */
+function normalizeInt(value, fallback) {
+  if (value === null || value === undefined || String(value).trim() === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return fallback;
+  return clampInt(n);
+}
+
+/* 应用输入并从 step 0 重新开始。 */
 function apply() {
-  state.a = normalizeInt(aInput.value, 7);
-  state.b = normalizeInt(bInput.value, 8);
-  aInput.value = String(state.a);
-  bInput.value = String(state.b);
-  stop();
-  state.step = 0;
-  render();
+  stopRun();
+  state.a = normalizeInt($("#a").value, 7);
+  state.b = normalizeInt($("#b").value, 8);
+  $("#a").value = String(state.a);
+  $("#b").value = String(state.b);
+  rebuild(false);
 }
 
-// Buttons blur after clicking so a later Space press does not re-trigger them.
-function bindButton(btn, handler) {
-  btn.addEventListener("click", (e) => {
-    handler();
-    e.currentTarget.blur();
-  });
-}
+/* 控件事件：Apply/Step/Reset/键盘改状态前先 stopRun；Run 管理自己的 Run/Pause 切换。 */
+$("#apply").addEventListener("click", apply);
+$("#step").addEventListener("click", () => { stopRun(); stepForward(); });
+$("#run").addEventListener("click", toggleRun);
+$("#reset").addEventListener("click", () => { stopRun(); clearFx(); state.step = 0; render(); });
+$("#a").addEventListener("input", syncControlState);
+$("#b").addEventListener("input", syncControlState);
+$("#a").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#apply").disabled) apply(); });
+$("#b").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#apply").disabled) apply(); });
 
-bindButton(applyBtn, apply);
-aInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
-bInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
-bindButton(stepBtn, step);
-bindButton(runBtn, run);
-bindButton(resetBtn, reset);
-
-// Space / ArrowRight = step, R = reset. Ignore keys typed into form fields or
-// buttons so normal keyboard interaction keeps working.
+$$(".toolbar button").forEach((btn) => btn.addEventListener("click", () => btn.blur()));
 document.addEventListener("keydown", (e) => {
   const tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
-  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
-  else if (e.key === "r" || e.key === "R") reset();
+  if (e.key === " " || e.key === "ArrowRight") {
+    e.preventDefault();
+    if ($("#step").disabled) return;
+    stopRun();
+    stepForward();
+  } else if (e.key === "r" || e.key === "R") {
+    stopRun();
+    clearFx();
+    state.step = 0;
+    render();
+  }
 });
 
-// Deep links: ?a=7&b=8&step=3
-// Invalid/missing values fall back to a=7, b=8, step=0; step is clamped.
+/* ------------------------------------------------------------------ */
+/* 5. 深链与启动                                                        */
+/* ------------------------------------------------------------------ */
+
+/* 深链参数：a / b / step / fx；fx 只在未启用减少动态效果时生效。 */
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
-  const a = q.get("a");
-  const b = q.get("b");
-  if (a !== null) state.a = normalizeInt(a, 7);
-  if (b !== null) state.b = normalizeInt(b, 8);
-  aInput.value = String(state.a);
-  bInput.value = String(state.b);
-  model = buildModel(state.a, state.b);
-  const st = Number.parseInt(q.get("step") || "", 10);
-  if (Number.isFinite(st)) state.step = Math.max(0, Math.min(st, model.snaps.length - 1));
+  const fx = q.get("fx");
+  if (!reduceMotion && (fx === "0" || fx === "1")) {
+    fxToggle.checked = fx === "1";
+    try { localStorage.setItem("article01-fx", fx); } catch (e) { /* ignore */ }
+  }
+  if (q.get("a") !== null) state.a = normalizeInt(q.get("a"), 7);
+  if (q.get("b") !== null) state.b = normalizeInt(q.get("b"), 8);
+  $("#a").value = String(state.a);
+  $("#b").value = String(state.b);
+  model = buildModel();
+  const raw = parseInt(q.get("step"), 10);
+  state.step = Number.isFinite(raw) ? Math.max(0, Math.min(raw, model.steps.length - 1)) : 0;
   render();
 }
 
