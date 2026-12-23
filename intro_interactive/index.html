@@ -187,9 +187,10 @@
     .insn .off { width: 30px; padding-right: 8px; }
     .insn-body { grid-template-columns: 1fr; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .line.fired, .insn.fired .insn-body, .local.reading, .scard.landed { animation: none; }
-  }
+  /* 动画开关关闭时停掉 CSS 动画；不再用 prefers-reduced-motion 媒体查询强制禁用，
+     否则移动端系统开启「减少动态效果」时，Animation 复选框会被锁死为未选中。 */
+  .fx-off .line.fired, .fx-off .insn.fired .insn-body,
+  .fx-off .local.reading, .fx-off .scard.landed { animation: none; }
 </style>
 </head>
 <body>
@@ -570,7 +571,6 @@ rootStyle.setProperty("--fx-copy", FX.copyPulse + "ms");
 rootStyle.setProperty("--fx-land", FX.landPulse + "ms");
 rootStyle.setProperty("--fx-fire", FX.firePulse + "ms");
 
-const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fxLayer = $("#fx-layer");
 const fxTimers = new Set();
 function fxLater(fn, ms) {
@@ -592,15 +592,21 @@ function clearFx() {
   $$(".fired, .reading, .landed").forEach((el) => el.classList.remove("fired", "reading", "landed"));
 }
 
-/* 动画开关持久化；系统要求减少动态效果时强制关闭。 */
+/* 动画开关：默认开启，用户可随时勾选/取消，并持久化到 localStorage。
+ * 旧实现在系统命中 prefers-reduced-motion: reduce 时强制取消并禁用复选框，
+ * 手机端（如 iOS「减少动态效果」）因此无法开启动画；现在只由用户选择决定。 */
 const fxToggle = $("#fx-toggle");
 try { fxToggle.checked = localStorage.getItem("intro-fx") !== "0"; } catch (e) { /* ignore */ }
-if (reduceMotion) { fxToggle.checked = false; fxToggle.disabled = true; }
+function fxOn() { return fxToggle.checked; }
+function syncFxMode() {
+  document.documentElement.classList.toggle("fx-off", !fxOn());
+}
 fxToggle.addEventListener("change", () => {
   try { localStorage.setItem("intro-fx", fxToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  syncFxMode();
   clearFx();
 });
-function fxOn() { return !reduceMotion && fxToggle.checked; }
+syncFxMode();
 
 function center(el) {
   if (!el) return { x: 0, y: 0 };
@@ -923,16 +929,17 @@ document.addEventListener("keydown", (e) => {
 /* 6. 深链与启动                                                        */
 /* ------------------------------------------------------------------ */
 
-/* 深链参数：method / a / b / step / fx；fx 只在未启用减少动态效果时生效。 */
+/* 深链参数：method / a / b / step / fx；fx=0/1 覆盖本地偏好并同步复选框。 */
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
   const m = q.get("method");
   if (m === "add" || m === "sum" || m === "big") state.method = m;
   const fx = q.get("fx");
-  if (!reduceMotion && (fx === "0" || fx === "1")) {
+  if (fx === "0" || fx === "1") {
     fxToggle.checked = fx === "1";
     try { localStorage.setItem("intro-fx", fx); } catch (e) { /* ignore */ }
   }
+  syncFxMode();
   if (q.get("a") !== null) state.a = clampInt(parseInt(q.get("a"), 10));
   if (q.get("b") !== null) state.b = clampInt(parseInt(q.get("b"), 10));
   $("#a").value = String(state.a);
