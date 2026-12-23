@@ -296,8 +296,8 @@ function buildModel() {
     title: "SimpleAdder.add(int a, int b)",
     frame: { stack: 2, locals: 3, args: 3 },
     insns: [
-      { off: 0, hex: ["1b"], text: "iload_1", slot: 1, desc: "push a from slot 1", kind: "load", line: 3 },
-      { off: 1, hex: ["1c"], text: "iload_2", slot: 2, desc: "push b from slot 2", kind: "load", line: 3 },
+      { off: 0, hex: ["1b"], text: "iload_", slot: 1, desc: "push a from slot 1", kind: "load", line: 3 },
+      { off: 1, hex: ["1c"], text: "iload_", slot: 2, desc: "push b from slot 2", kind: "load", line: 3 },
       { off: 2, hex: ["60"], text: "iadd", desc: "pop two ints, push sum", kind: "add", line: 3 },
       { off: 3, hex: ["ac"], text: "ireturn", desc: "pop result, frame ends", kind: "return", line: 3 }
     ],
@@ -339,12 +339,14 @@ function renderSource(snap) {
   $("#src-hint").textContent = "executing " + model.title;
 }
 
-/* Bytecode 四列：offset / 0x.. / mnemonic / note。 */
+/* Bytecode 四列：offset / 0x.. / mnemonic / note；iload_n 里的 n 是 slot 编号，按橙色渲染。 */
 function insnHtml(ins) {
+  let mn = esc(ins.text);
+  if (ins.slot !== undefined) mn += '<span class="num-slot">' + ins.slot + "</span>";
   const chips = '<span class="chips">' + ins.hex.map((h) => '<span class="chip">0x' + h + "</span>").join("") + "</span>";
   return '<span class="off num-offset">' + ins.off + "</span>" +
     chips +
-    '<span class="insn-body"><span class="mn">' + esc(ins.text) + "</span>" +
+    '<span class="insn-body"><span class="mn">' + mn + "</span>" +
       '<span class="note">// ' + esc(ins.desc) + "</span></span>";
 }
 
