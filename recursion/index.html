@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recursive Frames in a JVM Call Stack — factorial(n)</title>
+<style>
+  /* 语义色与 intro_interactive 保持一致：blue=byte offset，amber=slot index，green=constant pool index。
+     栈与栈之间的搬运（包括 ireturn 把返回值压回调用方）用灰色，不占语义色。 */
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #212121;
+    --muted: #6b7785;
+    --line: #e3e7ee;
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #f4b400;
+    --amber-soft: #fff3e0;
+    --green: #2e7d32;
+    --green-soft: #e8f5e9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
+    --fx-copy: 700ms;
+    --fx-land: 620ms;
+    --fx-fire: 700ms;
+    --fx-push: 520ms;
+    /* 栈容量按当前 n 预留高度（--stack-cap 由 renderFrames 设置），保证压帧时栈底固定、新帧向上生长。 */
+    --card-h: 158px;
+    --stack-cap: 3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+
+  /* ---- toolbar ---- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+  .field input { width: 68px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: #fff; }
+  .field input:disabled { opacity: .55; cursor: default; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .btn:hover { border-color: #c9d3e0; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn kbd { margin-left: 6px; padding: 0 4px; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 600; background: rgba(255,255,255,.18); color: inherit; }
+  .btn:not(.primary) kbd { background: #f1f4f9; border-color: var(--line); color: var(--muted); }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+
+  /* ---- legend + info ---- */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
+  .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
+  .numinfo b { color: var(--ink); }
+  .numinfo code { font-family: var(--mono); font-weight: 600; }
+
+  /* ---- grid ---- */
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 12px; align-items: stretch; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .card-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { font-size: 12.5px; margin: 0; letter-spacing: .02em; color: var(--muted); font-weight: 700; }
+  .hint { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  /* ---- source ---- */
+  .code { padding: 8px 0; font-family: var(--mono); font-size: 12.5px; overflow-x: auto; }
+  .line { display: flex; gap: 10px; padding: 0 12px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.on { background: var(--blue-soft); }
+  .line.fired { animation: fire var(--fx-fire) ease-out; }
+  @keyframes fire {
+    0% { background: var(--amber-soft); }
+    100% { background: transparent; }
+  }
+
+  /* ---- instructions ---- */
+  .insns { padding: 6px 0; }
+  .insn { display: grid; grid-template-columns: 34px 122px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0 4px 12px; font-family: var(--mono); font-size: 12.5px; }
+  .insn .off { width: 34px; padding-right: 10px; text-align: right; border-right: 1px solid var(--line); }
+  .insn-body { grid-column: 3; display: grid; grid-template-columns: minmax(112px, .8fr) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; padding: 0 12px 0 10px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .insn .mn { min-width: 0; }
+  .insn .note { color: var(--muted); font-size: 11.5px; min-width: 0; }
+  .insn-group { display: flex; align-items: center; gap: 8px; padding: 6px 12px 3px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .insn-group .rule { flex: 1; height: 1px; background: var(--line); }
+  .insn.active .insn-body { background: var(--blue-soft); border-left-color: var(--blue); }
+  .insn.waiting .insn-body { background: var(--amber-soft); border-left-color: var(--amber); }
+  .insn.fired .insn-body { animation: fire var(--fx-fire) ease-out; }
+  .chips { display: inline-flex; gap: 3px; }
+  .chip { font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: #f1f4f9; color: #4a5568; }
+  .wait-badge { font-size: 10px; padding: 1px 5px; border-radius: 999px; background: #fff3e0; color: #8a5a00; border: 1px solid #e0a800; white-space: nowrap; }
+
+  /* ---- numbers ---- */
+  .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
+  .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
+  .num-cp { color: var(--green); font-weight: 700; background: var(--green-soft); border-radius: 3px; padding: 0 2px; }
+  .num-offset, .num-slot, .num-cp, .scard { cursor: pointer; }
+  .num-offset:hover, .num-slot:hover, .num-cp:hover { text-decoration: underline; }
+
+  /* ---- constant pool ---- */
+  .cp { padding: 6px 0; font-family: var(--mono); font-size: 12.5px; }
+  .cprow { display: grid; grid-template-columns: 34px 86px minmax(0, 1fr); gap: 8px; padding: 3px 12px; }
+  .cprow.hit { background: var(--green-soft); }
+  .cprow .idx { text-align: right; }
+  .cprow .val { color: var(--muted); }
+  .cprow.gap { display: flex; padding-top: 1px; padding-bottom: 1px; color: #b0b8c4; cursor: pointer; }
+  .cprow.gap .idx { color: #b0b8c4; }
+  .cprow.gap .val { color: #b0b8c4; font-size: 11px; }
+  .cprow.gap:hover { color: var(--muted); }
+
+  /* ---- call stack ---- */
+  /* 栈底钉在卡片底部：#frame 撑满右列，#stack-capacity 是 flex:1 的弹性占位，把 .frames 压在 .stack-bottom 上，
+     所以新帧压入时旧帧不动、新帧从下往上叠，而不是从固定顶往下挤。 */
+  #frame { display: flex; flex-direction: column; flex: 1; }
+  #frame .card-head { flex: 0 0 auto; }
+  .callstack { padding: 10px 12px 14px; flex: 1; display: flex; flex-direction: column;
+    min-height: calc(var(--stack-cap) * var(--card-h) + (var(--stack-cap) - 1) * 8px + 72px); }
+  .stack-caption { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .stack-capacity { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 6px; font-family: var(--mono); font-size: 10px; color: #c4ccd6; user-select: none; }
+  /* DOM 第一个元素是 frame 0（显示范围内的最底层帧，其调用方帧已省略），最后一个是正在运行的栈顶帧。 */
+  .frames { display: flex; flex-direction: column-reverse; gap: 8px; }
+  .stack-bottom { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-family: var(--mono); font-size: 10.5px; color: #8c99a8; user-select: none; }
+  .stack-bottom .rule { flex: 1; height: 1px; background: var(--line); }
+  .frame-card { border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; padding: 8px 10px 9px; }
+  .frame-card.on { background: #f4f8ff; border-color: #b8d3fa; box-shadow: 0 1px 4px rgba(21,101,192,.08); }
+  .frame-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .frame-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .frame-level { font-family: var(--mono); font-size: 10px; color: #8c99a8; background: #f1f4f9; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+  .frame-name { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  .frame-state { font-family: var(--mono); font-size: 10.5px; padding: 1px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); white-space: nowrap; }
+  .frame-state.waiting { background: var(--amber-soft); color: #8a5a00; }
+  .frame-cols { display: grid; grid-template-columns: minmax(0, 1fr) 164px; gap: 10px; align-items: start; }
+  .region-title { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; margin-bottom: 4px; }
+  .local-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 52px; gap: 6px; align-items: center; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; font-family: var(--mono); font-size: 12px; }
+  .local-row .num-slot { justify-self: start; min-width: 26px; text-align: center; }
+  .local-row .ltype { font-size: 10.5px; color: var(--muted); }
+  .local-row .lval { font-weight: 700; text-align: right; }
+  .local-row.reading { animation: read var(--fx-copy) ease-out; }
+  @keyframes read {
+    0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+    30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
+    100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+  }
+  /* 操作数栈按 max_stack=3 画满 3 个单元格：空单元虚线，压入的值 solid + 浅蓝底。 */
+  .stackwrap { display: flex; flex-direction: column-reverse; gap: 3px; }
+  .scard { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 5px; background: #fafbfd; font-family: var(--mono); font-size: 11.5px; color: #b0b8c4; }
+  .scard:hover { border-color: #c9d3e0; }
+  .scard .u { font-size: 10px; color: #8c99a8; }
+  .scard .v { flex: 1; text-align: center; }
+  .scard.filled { border-style: solid; border-color: #cfe0fb; background: var(--blue-soft); color: var(--ink); }
+  .scard.filled .v { font-weight: 700; }
+  .scard.landed, .frame-card.landed { animation: land var(--fx-land) ease-out; }
+  @keyframes land {
+    0% { box-shadow: 0 0 0 0 rgba(100,116,139,.45); transform: scale(.96); }
+    40% { box-shadow: 0 0 0 5px rgba(100,116,139,.12); transform: scale(1.03); }
+    100% { box-shadow: 0 0 0 0 rgba(100,116,139,0); transform: scale(1); }
+  }
+  /* invokestatic 压帧：新帧从下方滑入并向上就位，旧帧因栈底固定而保持不动。 */
+  .frame-card.pushed { animation: push-up var(--fx-push) cubic-bezier(.22,1,.36,1); }
+  @keyframes push-up {
+    0% { opacity: .35; transform: translateY(16px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+  .frame-meta { margin-top: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-align: right; }
+  .result-banner { margin-top: 6px; padding: 9px 12px; border: 1px solid #a5d6a7; border-radius: 9px; background: var(--green-soft); color: var(--green); font-family: var(--mono); font-size: 12px; font-weight: 700; text-align: center; }
+  .result-banner[hidden] { display: none; }
+
+  /* ---- status ---- */
+  .status { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; font-family: var(--mono); font-size: 12px; color: var(--muted); min-height: 38px; }
+  .status b { color: var(--ink); font-weight: 600; }
+
+  /* ---- fx layer ---- */
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
+  .fx-path.slot { stroke: var(--amber); }
+  .fx-path.cp { stroke: var(--green); }
+  .fx-token { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 12px; font-weight: 700; color: #fff; background: #374151; border: 1px solid #374151; border-radius: 7px; padding: 2px 7px; box-shadow: 0 4px 12px rgba(31,35,40,.28); white-space: nowrap; will-change: transform, opacity; }
+  .fx-token.slot { background: var(--amber); border-color: #e0a800; color: #3d2c00; box-shadow: 0 4px 12px rgba(180,140,0,.28); }
+  .fx-token.cp { background: var(--green); border-color: var(--green); box-shadow: 0 4px 12px rgba(46,125,50,.28); }
+  .fx-ring { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #94a3b8; }
+  .fx-ring.slot { border-color: var(--amber); }
+  .fx-ring.cp { border-color: var(--green); }
+  .fx-tip { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 9.5px; color: #4b5563; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 2px 5px; white-space: nowrap; will-change: transform, opacity; }
+  .fx-tip.slot { color: #8a5a00; border-color: #e0a800; }
+  .fx-tip.cp { color: var(--green); border-color: var(--green); }
+  .fx-expr { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #3d2c00; background: var(--amber-soft); border: 1px solid #e0a800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+  @media (max-width: 1080px) {
+    :root { --card-h: 218px; }
+    .frame-cols { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .insn { grid-template-columns: 30px 112px minmax(0, 1fr); column-gap: 8px; }
+    .insn .off { width: 30px; padding-right: 8px; }
+    .insn-body { grid-template-columns: 1fr; }
+  }
+  /* 动画开关关闭时停掉 CSS 动画；不再用 prefers-reduced-motion 媒体查询强制禁用，
+     否则移动端系统开启「减少动态效果」时，Animation 复选框会被锁死为未选中。 */
+  .fx-off .line.fired, .fx-off .insn.fired .insn-body,
+  .fx-off .local-row.reading, .fx-off .scard.landed,
+  .fx-off .frame-card.landed, .fx-off .frame-card.pushed { animation: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Recursive Frames in a JVM Call Stack</h1>
+  <div class="sub">Step through <code>factorial(n)</code> and watch frames pile up, wait for their callee, then unwind one multiplication at a time.</div>
+
+  <div class="toolbar">
+    <label class="field" id="fn">n (1–4) <input id="n" type="number" value="3" min="1" max="4" step="1"></label>
+    <button id="apply" class="btn">Apply</button>
+    <button id="step-into" class="btn primary">Step into <kbd>I</kbd></button>
+    <button id="step-over" class="btn">Step over <kbd>O</kbd></button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span class="spacer"></span>
+    <span class="progress" id="progress">step 0 / 25</span>
+    <label class="toggle"><input id="fx-toggle" type="checkbox" checked> Animation</label>
+  </div>
+
+  <div class="legend">
+    <span><span class="num-offset" data-kind="offset">2</span> byte offset</span>
+    <span><span class="num-slot" data-kind="slot">0</span> slot index</span>
+    <span><span class="num-cp" data-kind="cp">#7</span> constant pool index</span>
+    <span>Click any colored number or stack unit box to see what it means.</span>
+  </div>
+
+  <div class="numinfo" id="numinfo"></div>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card-box">
+        <div class="card-head"><h2>FactorialCalculator.java</h2><span class="hint" id="src-hint"></span></div>
+        <div class="code" id="source"></div>
+      </section>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Bytecode</h2><span class="hint" id="bc-hint"></span></div>
+        <div class="insns" id="insns"></div>
+      </section>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Constant Pool (Excerpt)</h2><span class="hint">#n is the index used for the lookup</span></div>
+        <div class="cp" id="cp"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card-box" id="frame">
+        <div class="card-head"><h2 id="stack-title">Call Stack</h2></div>
+        <div class="callstack">
+          <div class="stack-caption" id="stack-caption">top frame is running</div>
+          <div class="stack-capacity" id="stack-capacity">↑ frames grow upward</div>
+          <div class="frames" id="frames"></div>
+          <div class="result-banner" id="result-banner" hidden></div>
+          <div class="stack-bottom" title="The caller's frame is not shown; frame 0 is the first factorial(n) frame."><span class="rule"></span><span>▲ stack bottom · caller frame omitted</span><span class="rule"></span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+</div>
+
+<div id="fx-layer" aria-hidden="true"></div>
+
+<script>
+"use strict";
+
+/* DOM 简写：$$ 返回真数组，方便直接 .map() / .forEach()。 */
+const $ = (s, root) => (root || document).querySelector(s);
+const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+
+/*
+ * 维护入口速查（改一处前先对照这里，避免面板之间失配）：
+ * - 颜色/图例：CSS :root 的 --blue/--amber/--green、.num-* / .fx-*、.legend、NUM_TEXT
+ * - 换字节码/换 Java 源码：按下面顺序同步改 8 处
+ *   1) SOURCE 与 SRC_LINE（源码行号 ↔ 字节码偏移）；2) INSNS（off / hex / desc / kind / slot / arg / cp）；
+ *   3) CP（抄 javap -v FactorialCalculator.class 片段，#7 要与 invokestatic.cp 一致）；
+ *   4) buildTrace() 的 switch(ins.off)——这才是真正的控制流；INSNS.next / arg 只供 GROUP_LABEL 画静态分组标题，不参与执行；
+ *   5) stepOver() 里识别 invokestatic / imul 的偏移常量（当前 11 / 14）；
+ *   6) NUM_TEXT.offset 的字节偏移举例；7) HTML 中 #progress 的初始值（step 0 / 25）；
+ *   8) 配套文章 RecursionArticleWeb_cn.md 的源码、javap 输出、步数与偏移量说明。
+ * - 静态分支分组：BRANCH_INS / GROUP_LABEL（用分支指令的 next 与 arg 定位两条分支的起始偏移）
+ * - 改 n 范围：clampN()、HTML input 的 min/max、工具栏标签 n (1–4)、CSS --card-h / --stack-cap
+ * - 改帧面板：.frame-card / .frame-cols + renderFrames()；每帧画满 3 个 unit 格，只有 .filled 是真实栈值；栈底钉住、新帧向上叠
+ * - 改动画：FX + playFx()；清场 clearFx()
+ */
+
+/* ------------------------------------------------------------------ */
+/* 1. 源码、字节码与常量池                                               */
+/* ------------------------------------------------------------------ */
+
+/* 与 FactorialCalculator.java 一致，只展示 factorial 方法（调用方由读者想象）。 */
+const SOURCE = [
+  "public class FactorialCalculator {",
+  "    public static int factorial(int n) {",
+  "        // n should be smaller than 13, otherwise the result will overflow",
+  "        if (n <= 1) {",
+  "            return 1;",
+  "        }",
+  "        return n * factorial(n - 1);",
+  "    }",
+  "}"
+];
+/* 字节码偏移 → 源码行号（1 起）：条件判断、基线返回、递归分支。 */
+const SRC_LINE = {
+  0: 4, 1: 4, 2: 4,
+  5: 5, 6: 5,
+  7: 7, 8: 7, 9: 7, 10: 7, 11: 7, 14: 7, 15: 7
+};
+
+/* INSNS 字段契约（javac 21 的 code[] 字节：1a 04 a3 00 05 04 ac 1a 1a 04 64 b8 00 07 68 ac）：
+ * off = 字节码字节偏移；hex = 该指令的字节（各条 hex 顺次拼接应恰好还原 code[]，且长度与 off 差值一致）；
+ * text = 助记符（iload_ 后接 slot 数字）；slot = 局部变量槽号（橙色）；arg = 跳转目标字节偏移（蓝色）；
+ * cp = 常量池编号（绿色）；desc = 行内注释；kind = 语义分类，供 playFx() 选动画；
+ * next = 顺序下一条指令偏移（供 GROUP_LABEL 定位静态分组标题；真正的执行控制流见 buildTrace() 的 switch）。
+ * 改动时同时核对 SRC_LINE（偏移 → 源码行号）与 CP（#7 对应 invokestatic.cp）。 */
+const INSNS = [
+  { off: 0,  hex: ["1a"],       text: "iload_", slot: 0,      desc: "push n from slot 0",    kind: "load",   next: 1 },
+  { off: 1,  hex: ["04"],       text: "iconst_1",            desc: "push 1",                kind: "const",  next: 2 },
+  { off: 2,  hex: ["a3", "00", "05"], text: "if_icmpgt", arg: 7, desc: "n > 1 ? goto 7",  kind: "branch", next: 5 },
+  { off: 5,  hex: ["04"],       text: "iconst_1",            desc: "push 1 (base answer)",  kind: "const",  next: 6 },
+  { off: 6,  hex: ["ac"],       text: "ireturn",             desc: "return 1",              kind: "return", next: null },
+  { off: 7,  hex: ["1a"],       text: "iload_", slot: 0,      desc: "push n from slot 0 (kept for imul)", kind: "load", next: 8 },
+  { off: 8,  hex: ["1a"],       text: "iload_", slot: 0,      desc: "push n from slot 0 (the argument)", kind: "load", next: 9 },
+  { off: 9,  hex: ["04"],       text: "iconst_1",            desc: "push 1",                kind: "const",  next: 10 },
+  { off: 10, hex: ["64"],       text: "isub",                desc: "n - 1",                 kind: "arith",  next: 11 },
+  { off: 11, hex: ["b8", "00", "07"], text: "invokestatic", cp: 7, desc: "call factorial(n - 1)", kind: "call", next: 14 },
+  { off: 14, hex: ["68"],       text: "imul",                desc: "n * result",            kind: "arith",  next: 15 },
+  { off: 15, hex: ["ac"],       text: "ireturn",             desc: "return",                kind: "return", next: null }
+];
+const PC_INDEX = {};
+INSNS.forEach((ins, i) => { PC_INDEX[ins.off] = i; });
+
+const CP = [
+  { id: 7,  kind: "Methodref",  val: "#8.#9  // FactorialCalculator.factorial:(I)I" },
+  { id: 8,  kind: "Class",      val: "#10  // FactorialCalculator" },
+  { id: 9,  kind: "NameAndType",val: "#11:#12  // factorial:(I)I" },
+  { id: 10, kind: "Utf8",       val: "FactorialCalculator" },
+  { id: 11, kind: "Utf8",       val: "factorial" },
+  { id: 12, kind: "Utf8",       val: "(I)I" }
+];
+
+/*
+ * 已提交状态源：step 指向一个快照；timer 仅在自动播放时非空。
+ * 输入框里的未提交值只在 Apply / hasPendingInput() 中使用，不直接改写 state。
+ */
+const state = { n: 3, step: 0, timer: null };
+
+function clampN(raw) {
+  const v = parseInt(raw, 10);
+  if (!Number.isFinite(v)) return 3;
+  return Math.max(1, Math.min(4, Math.trunc(v)));
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. 执行轨迹（纯快照，单条时间线同时支持 Step into / Step over）         */
+/* ------------------------------------------------------------------ */
+
+function cloneFrames(frames) {
+  return frames.map((f) => ({ n: f.n, pc: f.pc, stack: f.stack.slice(), waiting: f.waiting }));
+}
+
+/*
+ * 执行轨迹（纯快照，单条时间线同时支持 Step into / Step over）：
+ * - steps[i] 是执行完第 i-1 条指令后的完整调用栈；steps[i].next 是栈顶帧下一条待执行指令，
+ *   next=null 表示 ireturn 弹掉最后一帧、调用栈清空，done=true 时 result 为最终返回值。
+ * - frames 数组自底向上，与 #frames 的 DOM 顺序一致：frames[0]（frame 0）是显示范围内的最底层帧，
+ *   frame 0 的调用方帧被省略；最后一帧是正在运行的栈顶帧。waiting=true 表示停在 invokestatic 等结果。
+ * - 每帧 f.pc 是待执行指令的字节偏移，f.stack 是该帧操作数栈（自底向上，最多 max_stack=3 个单位）。
+ * - steps[i].event 描述“刚执行完的那条指令”，供 playFx() 补画搬运过程；step 0 的 event 为 null。
+ *   kind 与字段对应：load/const{value}、branch{take,target,cond}、arith{a,b,r,text}、
+ *   call{arg}、return{value,fromIndex}；depth 是发生该事件的帧在 frames 中的下标。
+ */
+function buildTrace(n) {
+  const frames = [{ n, pc: 0, stack: [], waiting: false }];
+  const steps = [{
+    frames: cloneFrames(frames),
+    next: { depth: 0, pc: 0 },
+    done: false,
+    result: null,
+    event: null,
+    desc: "factorial(" + n + "): first frame pushed, pc = 0."
+  }];
+  let done = false;
+  let result = null;
+
+  for (let guard = 0; guard < 2000 && !done; guard++) {
+    const depth = frames.length - 1;
+    const f = frames[depth];
+    const ins = INSNS[PC_INDEX[f.pc]];
+    let desc = "";
+    let event = null;
+
+    switch (ins.off) {
+      case 0:
+        f.stack.push(f.n);
+        f.pc = 1;
+        desc = "factorial(" + f.n + ") iload_0: push n = " + f.n + ".";
+        event = { kind: "load", depth, off: 0, value: f.n };
+        break;
+      case 1:
+        f.stack.push(1);
+        f.pc = 2;
+        desc = "factorial(" + f.n + ") iconst_1: push 1.";
+        event = { kind: "const", depth, off: 1, value: 1 };
+        break;
+      case 2: {
+        const b = f.stack.pop();
+        const a = f.stack.pop();
+        const take = a > b;
+        f.pc = take ? 7 : 5;
+        desc = "factorial(" + f.n + ") if_icmpgt: " + a + " > " + b +
+          (take ? ", jump to 7 (recursive branch)." : " is false, fall through to the base case.");
+        event = { kind: "branch", depth, off: 2, take, target: f.pc, cond: a + " > " + b };
+        break;
+      }
+      case 5:
+        f.stack.push(1);
+        f.pc = 6;
+        desc = "factorial(" + f.n + ") iconst_1: the result is 1.";
+        event = { kind: "const", depth, off: 5, value: 1 };
+        break;
+      case 6:
+      case 15: {
+        const r = f.stack.pop();
+        const fromIndex = f.stack.length;
+        frames.pop();
+        if (frames.length === 0) {
+          done = true;
+          result = r;
+          desc = "ireturn: factorial(" + n + ") returns " + r + "; the call stack is empty.";
+        } else {
+          const caller = frames[frames.length - 1];
+          caller.stack.push(r);
+          caller.waiting = false;
+          caller.pc = 14;
+          desc = "ireturn: factorial(" + f.n + ") returns " + r + "; caller factorial(" + caller.n +
+            ") pushes the result and resumes at imul.";
+        }
+        event = { kind: "return", depth, off: ins.off, value: r, fromIndex };
+        break;
+      }
+      case 7:
+        f.stack.push(f.n);
+        f.pc = 8;
+        desc = "factorial(" + f.n + ") iload_0: keep n on the stack for the later imul.";
+        event = { kind: "load", depth, off: 7, value: f.n };
+        break;
+      case 8:
+        f.stack.push(f.n);
+        f.pc = 9;
+        desc = "factorial(" + f.n + ") iload_0: push n again, to compute n - 1.";
+        event = { kind: "load", depth, off: 8, value: f.n };
+        break;
+      case 9:
+        f.stack.push(1);
+        f.pc = 10;
+        desc = "factorial(" + f.n + ") iconst_1: push 1.";
+        event = { kind: "const", depth, off: 9, value: 1 };
+        break;
+      case 10: {
+        const b = f.stack.pop();
+        const a = f.stack.pop();
+        const r = (a - b) | 0;
+        f.stack.push(r);
+        f.pc = 11;
+        desc = "factorial(" + f.n + ") isub: pop " + a + " and " + b + ", push " + r + ".";
+        event = { kind: "arith", depth, off: 10, a, b, r, text: a + " - " + b + " = " + r };
+        break;
+      }
+      case 11: {
+        const arg = f.stack.pop();
+        f.waiting = true;
+        frames.push({ n: arg, pc: 0, stack: [], waiting: false });
+        desc = "factorial(" + f.n + ") invokestatic: push a new frame for factorial(" + arg +
+          "); the caller keeps " + f.stack[f.stack.length - 1] + " on its stack and waits.";
+        event = { kind: "call", depth, off: 11, arg };
+        break;
+      }
+      case 14: {
+        const b = f.stack.pop();
+        const a = f.stack.pop();
+        const r = (a * b) | 0;
+        f.stack.push(r);
+        f.pc = 15;
+        desc = "factorial(" + f.n + ") imul: pop " + a + " and " + b + ", push " + r + ".";
+        event = { kind: "arith", depth, off: 14, a, b, r, text: a + " * " + b + " = " + r };
+        break;
+      }
+      default:
+        done = true;
+        break;
+    }
+
+    steps.push({
+      frames: cloneFrames(frames),
+      next: done ? null : { depth: frames.length - 1, pc: frames[frames.length - 1].pc },
+      done,
+      result: done ? result : null,
+      event,
+      desc
+    });
+  }
+  return { steps };
+}
+
+let model = null;
+
+/* ------------------------------------------------------------------ */
+/* 3. 渲染                                                             */
+/* ------------------------------------------------------------------ */
+
+/* 模型文本都是硬编码英文，不含引号；这里只转义 & < >，避免破坏 innerHTML 与 title 属性。 */
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+/* 源码按当前（或刚执行的）字节码偏移高亮对应行；调用结束后不再高亮，与空帧栈呼应。 */
+function renderSource(snap) {
+  const off = snap.next ? snap.next.pc : (snap.event ? snap.event.off : -1);
+  const onLine = snap.done ? -1 : (SRC_LINE[off] || -1);
+  $("#source").innerHTML = SOURCE.map((line, i) => {
+    const n = i + 1;
+    return '<div class="line' + (n === onLine ? " on" : "") + '" data-line="' + n + '"><span class="ln">' + n + "</span>" +
+      (esc(line) || "&nbsp;") + "</div>";
+  }).join("");
+  $("#src-hint").textContent = "factorial(" + state.n + ")";
+}
+
+function insnHtml(ins, badge) {
+  let mn = esc(ins.text);
+  // 与 intro_interactive 一致：iload_n 里的 n 是 slot 编号，按橙色可点击数字渲染。
+  if (ins.slot !== undefined) mn += '<span class="num-slot" data-kind="slot">' + ins.slot + "</span>";
+  if (ins.arg !== undefined) {
+    // if_icmpgt 的操作数是跳转目标字节偏移，按蓝色渲染。
+    mn += " " + (ins.kind === "branch"
+      ? '<span class="num-offset" data-kind="offset">' + ins.arg + "</span>"
+      : String(ins.arg));
+  }
+  if (ins.cp !== undefined) mn += ' <span class="num-cp" data-kind="cp">#' + ins.cp + "</span>";
+  const chips = '<span class="chips">' + ins.hex.map((h) => '<span class="chip">0x' + h + "</span>").join("") + "</span>";
+  return '<span class="off num-offset" data-kind="offset">' + ins.off + "</span>" +
+    chips +
+    '<span class="insn-body">' +
+      '<span class="mn">' + mn + (badge || "") + "</span>" +
+      '<span class="note">// ' + esc(ins.desc) + "</span>" +
+    "</span>";
+}
+
+/* 静态分组标题：在 if_icmpgt 的顺序下落点与跳转目标前各插一行，说明两条分支各自的指令范围，
+ * 不随步骤变色；分组行不带 .insn 类，不影响 captureRects() 按 INSNS 顺序取坐标。 */
+const BRANCH_INS = INSNS.find((ins) => ins.kind === "branch");
+const GROUP_LABEL = {
+  [BRANCH_INS.next]: "fall through · base case (n ≤ 1)",
+  [BRANCH_INS.arg]: "jump target · recursive case (n > 1)"
+};
+
+/* active 是栈顶帧下一条待执行指令；waiting 标记调用方停在 invokestatic 上的 pc。 */
+function renderInsns(snap) {
+  const activeOff = snap.next ? snap.next.pc : -1;
+  const waiting = {};
+  snap.frames.slice(0, -1).forEach((f) => { waiting[f.pc] = (waiting[f.pc] || 0) + 1; });
+  $("#insns").innerHTML = INSNS.map((ins) => {
+    const group = GROUP_LABEL[ins.off] !== undefined
+      ? '<div class="insn-group"><span>' + GROUP_LABEL[ins.off] + '</span><span class="rule"></span></div>'
+      : "";
+    const cls = "insn" +
+      (ins.off === activeOff ? " active" : "") +
+      (waiting[ins.off] ? " waiting" : "");
+    const badge = waiting[ins.off] ? ' <span class="wait-badge">waiting ×' + waiting[ins.off] + "</span>" : "";
+    return group + '<div class="' + cls + '" data-i="' + PC_INDEX[ins.off] + '" data-off="' + ins.off + '">' +
+      insnHtml(ins, badge) + "</div>";
+  }).join("");
+  $("#bc-hint").textContent = "stack=3 · locals=1 · args_size=1";
+}
+
+/* 高亮当前/上一条 invokestatic 用到的 #7；编号跳跃处插入 ... 表示摘录省略。 */
+function renderCp(snap) {
+  const active = snap.next ? INSNS[PC_INDEX[snap.next.pc]] : null;
+  const last = snap.event ? INSNS[PC_INDEX[snap.event.off]] : null;
+  const used = (active && active.cp) || (last && last.cp);
+  const rows = [{ gap: true }].concat(CP.map((c) => ({ row: c })), [{ gap: true }]);
+  $("#cp").innerHTML = rows.map((r) => {
+    if (r.gap) {
+      return '<div class="cprow gap" data-kind="cp-gap" title="Entries omitted from this excerpt"><span class="idx">...</span><span class="val">entries omitted</span></div>';
+    }
+    const c = r.row;
+    const hit = used === c.id;
+    return '<div class="cprow' + (hit ? " hit" : "") + '" data-cp="' + c.id + '"><span class="idx num-cp" data-kind="cp">#' +
+      c.id + '</span><span>' + esc(c.kind) + '</span><span class="val">' + esc(c.val) + "</span></div>";
+  }).join("");
+}
+
+/* 每一帧都有自己的 slot 0 (n) 与操作数栈；DOM 顺序即栈顺序，最底层帧在最前。 */
+function renderFrames(snap) {
+  const banner = $("#result-banner");
+  $("#frame").style.setProperty("--stack-cap", String(state.n));
+  /* #stack-capacity 始终是 flex:1 的弹性占位，栈填满时自动收缩为 0；
+     不能用 display:none 隐藏它，否则帧栈会脱离栈底锚点、突然跳到卡片顶部。 */
+  if (snap.done) {
+    $("#frames").innerHTML = "";
+    banner.hidden = false;
+    banner.textContent = "factorial(" + state.n + ") = " + snap.result + "; call stack is empty";
+    $("#stack-caption").textContent = "call stack — empty";
+    $("#stack-title").textContent = "Call Stack (Empty)";
+    return;
+  }
+  banner.hidden = true;
+  $("#stack-title").textContent = "Call Stack";
+  $("#stack-caption").textContent = "call stack — grows upward · top frame is running (" +
+    snap.frames.length + " frame" + (snap.frames.length > 1 ? "s" : "") + ")";
+
+  $("#frames").innerHTML = snap.frames.map((f, depth) => {
+    const top = depth === snap.frames.length - 1;
+    const stateText = top ? "running" : "waiting for factorial(" + (f.n - 1) + ")";
+    const stateCls = "frame-state" + (top ? "" : " waiting");
+    // 3 个 unit 格子始终画全（DOM 从底到顶：unit 1, 2, 3）；只有 .filled 才是真实栈值。
+    const cards = Array.from({ length: 3 }, (_, i) => {
+      const v = f.stack[i];
+      return '<div class="scard' + (v !== undefined ? " filled" : "") + '" data-unit="' + (i + 1) +
+        '" data-kind="unit" title="operand stack unit ' + (i + 1) + ' of 3">' +
+        '<span class="u">' + (i + 1) + '</span><span class="v">' +
+        (v !== undefined ? v : "") + "</span></div>";
+    }).join("");
+    return '<div class="frame-card' + (top ? " on" : "") + '" data-depth="' + depth + '">' +
+      '<div class="frame-head"><span class="frame-title">' +
+        '<span class="frame-level">frame ' + depth + "</span>" +
+        '<span class="frame-name">factorial(' + f.n + ')</span></span>' +
+        '<span class="' + stateCls + '">' + esc(stateText) + "</span></div>" +
+      '<div class="frame-cols">' +
+        '<div><div class="region-title">Local Variable Table</div>' +
+          '<div class="local-row" data-slot="0" title="static method: n is in slot 0 (no this)">' +
+            '<span class="num-slot" data-kind="slot">0</span><span>n</span>' +
+            '<span class="ltype">int</span><span class="lval">' + f.n + "</span></div></div>" +
+        '<div><div class="region-title">Operand Stack</div>' +
+          '<div class="stackwrap">' + cards + "</div>" +
+          '<div class="frame-meta">depth = ' + f.stack.length + ' / 3 · pc ' + f.pc + "</div></div>" +
+      "</div></div>";
+  }).join("");
+}
+
+/* 所有面板统一从 model.steps[state.step] 重绘，避免各面板状态漂移。 */
+function render() {
+  const snap = model.steps[state.step];
+  renderSource(snap);
+  renderInsns(snap);
+  renderCp(snap);
+  renderFrames(snap);
+  $("#progress").textContent = "step " + state.step + " / " + (model.steps.length - 1);
+  $("#status").innerHTML = "<b>step " + state.step + ":</b> " + esc(snap.desc);
+  syncControlState();
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. 数字解释（点击）                                                  */
+/* ------------------------------------------------------------------ */
+
+const NUM_TEXT = {
+  offset: "<b>Byte offset</b>: the address of this instruction inside the method's <code>code[]</code> array, not its line number. <code>if_icmpgt</code> at 2 takes 3 bytes, so the next instruction starts at 5; <code>invokestatic</code> at 11 takes 3 bytes, so <code>imul</code> starts at 14. The <code>7</code> in <code>if_icmpgt 7</code> is also a byte offset — the target to jump to.",
+  slot: "<b>Slot index</b>: a cell number in a frame's local variable table. <code>factorial</code> is <code>static</code>, so there is no <code>this</code> and parameter <code>n</code> starts at slot 0. The orange <code>0</code> in <code>iload_0</code> is this slot index too — it copies the int from slot 0 onto the operand stack. Every frame has its own slot 0.",
+  cp: "<b>Constant pool index</b>: <code>#7</code> is neither an offset nor a frame number. It points to the 7th constant-pool entry, a <code>Methodref</code> for <code>FactorialCalculator.factorial:(I)I</code>.",
+  unit: "<b>Stack unit</b>: each frame's operand stack has <code>max_stack=3</code> units, drawn as boxes 1..3 from bottom to top. Filled boxes are the values currently on the stack; dashed boxes are unused units. <code>stack=3</code> is the capacity of <em>one</em> frame's operand stack, not the number of frames on the call stack.",
+  "cp-gap": "<b>Excerpt</b>: only the entries used in this demo are shown. <code>#n</code> is the index in the full constant pool, not the row number in this panel; ... marks omitted entries."
+};
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-kind]");
+  if (!el) return;
+  const t = NUM_TEXT[el.dataset.kind];
+  if (t) $("#numinfo").innerHTML = t;
+});
+
+/* ------------------------------------------------------------------ */
+/* 5. 动画                                                             */
+/* ------------------------------------------------------------------ */
+
+const FX = {
+  token: 640, tokenShort: 540, fade: 160, arc: 720, ring: 340,
+  copyPulse: 700, landPulse: 620, firePulse: 700, push: 520,
+  stagger: 140, landDelay: 400, expr: 720, run: 1150
+};
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty("--fx-copy", FX.copyPulse + "ms");
+rootStyle.setProperty("--fx-land", FX.landPulse + "ms");
+rootStyle.setProperty("--fx-fire", FX.firePulse + "ms");
+rootStyle.setProperty("--fx-push", FX.push + "ms");
+
+const fxLayer = $("#fx-layer");
+const fxTimers = new Set();
+function fxLater(fn, ms) {
+  const id = window.setTimeout(() => { fxTimers.delete(id); fn(); }, ms);
+  fxTimers.add(id);
+  return id;
+}
+function clearFx() {
+  fxTimers.forEach((id) => clearTimeout(id));
+  fxTimers.clear();
+  fxLayer.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  fxLayer.replaceChildren();
+  const fb = $("#frame .callstack");
+  if (fb) fb.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $$(".fired, .reading, .landed, .pushed").forEach((el) =>
+    el.classList.remove("fired", "reading", "landed", "pushed"));
+}
+
+/* 动画开关：默认开启，用户可随时勾选/取消，并持久化到 localStorage。
+ * 旧实现在系统命中 prefers-reduced-motion: reduce 时强制取消并禁用复选框，
+ * 手机端（如 iOS「减少动态效果」）因此无法开启动画；现在只由用户选择决定。 */
+const fxToggle = $("#fx-toggle");
+try { fxToggle.checked = localStorage.getItem("recursion-fx") !== "0"; } catch (e) { /* ignore */ }
+function fxOn() { return fxToggle.checked; }
+function syncFxMode() {
+  document.documentElement.classList.toggle("fx-off", !fxOn());
+}
+fxToggle.addEventListener("change", () => {
+  try { localStorage.setItem("recursion-fx", fxToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  syncFxMode();
+  clearFx();
+});
+syncFxMode();
+
+function center(el) {
+  if (!el) return { x: 0, y: 0 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/* 必须在 render() 之前调用：渲染会重建 #insns / #frames 的 DOM。 */
+function captureRects() {
+  return {
+    frames: $$("#frames .frame-card").map((el) => ({
+      name: center($(".frame-name", el)),
+      local: center($(".lval", el)),
+      stack: $$(".scard.filled", el).map(center)
+    })),
+    insns: $$("#insns .insn").map(center)
+  };
+}
+
+function ring(p, variant) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-ring" + (variant ? " " + variant : "");
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([{ transform: "scale(.4)", opacity: .9 }, { transform: "scale(2)", opacity: 0 }],
+    { duration: FX.ring, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+function drawArc(from, to, variant) {
+  if (!fxOn() || !from || !to) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "fx-svg");
+  const path = document.createElementNS(ns, "path");
+  const lift = Math.min(36, 12 + Math.abs(to.y - from.y) * .12);
+  path.setAttribute("d", "M " + from.x + " " + from.y +
+    " C " + (from.x + (to.x - from.x) * .3) + " " + (from.y - lift) + ", " +
+    ((from.x + to.x) / 2) + " " + (to.y - lift) + ", " + to.x + " " + to.y);
+  path.setAttribute("class", "fx-path" + (variant ? " " + variant : ""));
+  svg.appendChild(path);
+  fxLayer.appendChild(svg);
+  const len = Math.ceil(path.getTotalLength());
+  if (!len) { svg.remove(); return; }
+  path.style.strokeDasharray = String(len);
+  path.style.strokeDashoffset = String(len);
+  const a = path.animate([
+    { strokeDashoffset: len, opacity: 0 },
+    { strokeDashoffset: 0, opacity: .85, offset: .55 },
+    { strokeDashoffset: 0, opacity: 0 }
+  ], { duration: FX.arc, easing: "ease-out" });
+  a.onfinish = () => svg.remove();
+}
+
+function flyValue(from, to, text, opts) {
+  if (!fxOn() || !from || !to) return;
+  opts = opts || {};
+  const tok = document.createElement("div");
+  tok.className = "fx-token" + (opts.variant ? " " + opts.variant : "");
+  tok.textContent = String(text);
+  fxLayer.appendChild(tok);
+  const w = tok.offsetWidth, h = tok.offsetHeight;
+  const at = (p, s) => "translate(" + (p.x - w / 2) + "px," + (p.y - h / 2) + "px) scale(" + s + ")";
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 16 };
+  const dur = opts.duration || FX.token;
+  const a = tok.animate([
+    { transform: at(from, .6), opacity: 0 },
+    { transform: at(mid, 1.1), opacity: 1, offset: .45 },
+    { transform: at(to, .85), opacity: 1 }
+  ], { duration: dur, easing: "cubic-bezier(.3,.05,.25,1)", fill: "forwards" });
+  if (opts.tip) {
+    const tip = document.createElement("div");
+    tip.className = "fx-tip" + (opts.variant ? " " + opts.variant : "");
+    tip.textContent = opts.tip;
+    fxLayer.appendChild(tip);
+    const ta = tip.animate([
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 30) + "px)", opacity: 0 },
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 42) + "px)", opacity: 1, offset: .35 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 42) + "px)", opacity: 1, offset: .8 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 36) + "px)", opacity: 0 }
+    ], { duration: dur, easing: "ease-out", fill: "forwards" });
+    ta.onfinish = () => tip.remove();
+  }
+  a.onfinish = () => {
+    ring(to, opts.variant);
+    const out = tok.animate([{ opacity: 1, transform: at(to, .85) }, { opacity: 0, transform: at(to, .6) }],
+      { duration: FX.fade });
+    out.onfinish = () => tok.remove();
+  };
+}
+
+function exprAt(p, text) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-expr";
+  d.textContent = text;
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([
+    { opacity: 0, transform: "translate(-50%,-140%)" },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .3 },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .75 },
+    { opacity: 0, transform: "translate(-50%,-160%)" }
+  ], { duration: FX.expr, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+function pulse(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  fxLater(() => el.classList.remove(cls), FX.firePulse + 80);
+}
+
+function cardAfter(depth) {
+  const frameEl = $('#frames .frame-card[data-depth="' + depth + '"]');
+  const cards = frameEl ? $$(".scard.filled", frameEl) : [];
+  return cards.length ? cards[cards.length - 1] : null;
+}
+
+/*
+ * 播放“刚执行的指令”的动画：event 来自 steps[state.step].event，before 是 render() 前的坐标。
+ * 时序约束：stepInto() 先 captureRects() → state.step += 1 → render() → playFx(event, before)。
+ * 因为 render() 会重建 #insns / #frames 的 DOM，事件起点只能取自 before、终点取自新 DOM；
+ * 动画只负责补上刚才那条指令的搬运过程，不参与状态计算。
+ */
+function playFx(event, before) {
+  if (!fxOn() || !event) return;
+  before = before || { frames: [], insns: [] };
+  const insnEl = $('#insns .insn[data-off="' + event.off + '"]');
+  pulse(insnEl, "fired");
+  pulse($('#source .line[data-line="' + (SRC_LINE[event.off] || 4) + '"]'), "fired");
+
+  const beforeFrame = before.frames[event.depth] || { local: null, stack: [] };
+  const afterFrame = $('#frames .frame-card[data-depth="' + event.depth + '"]');
+  const topCard = cardAfter(event.depth);
+  const to = topCard ? center(topCard) : null;
+
+  if (event.kind === "load") {
+    const localEl = afterFrame && $(".local-row", afterFrame);
+    pulse(localEl, "reading");
+    if (to && beforeFrame.local) {
+      drawArc(beforeFrame.local, to, "slot");
+      flyValue(beforeFrame.local, to, event.value, { variant: "slot", tip: "slot 0 → stack" });
+      pulse(topCard, "landed");
+    }
+  } else if (event.kind === "const") {
+    const from = before.insns[PC_INDEX[event.off]];
+    if (to && from) {
+      flyValue(from, to, event.value, { variant: "stack", tip: "push " + event.value });
+      pulse(topCard, "landed");
+    }
+  } else if (event.kind === "branch") {
+    const from = before.insns[PC_INDEX[event.off]];
+    const targetEl = $('#insns .insn[data-off="' + event.target + '"]');
+    if (from && targetEl) {
+      drawArc(from, center(targetEl));
+      pulse(targetEl, "fired");
+      exprAt(from, event.take ? event.cond + " → " + event.target : event.cond + " false → " + event.target);
+    }
+  } else if (event.kind === "arith") {
+    const fromA = beforeFrame.stack[beforeFrame.stack.length - 2];
+    const fromB = beforeFrame.stack[beforeFrame.stack.length - 1];
+    if (to && fromA && fromB) {
+      drawArc(fromB, to);
+      flyValue(fromA, to, event.a, { duration: FX.tokenShort, tip: INSNS[PC_INDEX[event.off]].text });
+      fxLater(() => flyValue(fromB, to, event.b, { duration: FX.tokenShort, tip: INSNS[PC_INDEX[event.off]].text }), FX.stagger);
+      fxLater(() => pulse(topCard, "landed"), FX.landDelay);
+      exprAt(to, event.text);
+    }
+  } else if (event.kind === "call") {
+    // invokestatic 弹出参数并压入被调用帧；橙色芯片把参数送进新帧的 slot 0。
+    const from = beforeFrame.stack[beforeFrame.stack.length - 1];
+    const callee = $('#frames .frame-card[data-depth="' + (event.depth + 1) + '"]');
+    const toLocal = callee && center($(".lval", callee));
+    if (from && toLocal) {
+      drawArc(from, toLocal, "slot");
+      flyValue(from, toLocal, event.arg, { variant: "slot", tip: "arg → slot 0" });
+      pulse(callee, "pushed");
+    }
+  } else if (event.kind === "return") {
+    // ireturn 把返回值从被调用帧的操作数栈压回调用方栈顶（灰色：栈 → 栈）。
+    const from = beforeFrame.stack[event.fromIndex];
+    const callerCard = event.depth > 0 ? cardAfter(event.depth - 1) : null;
+    const toCaller = callerCard ? center(callerCard) : (event.depth === 0 ? center($("#result-banner")) : null);
+    if (from && toCaller) {
+      drawArc(from, toCaller);
+      flyValue(from, toCaller, event.value, { tip: "return " + event.value });
+      if (callerCard) pulse(callerCard, "landed");
+    }
+  }
+}
+
+/* Step over 跨越 invokestatic：显示 factorial(arg) = result 的捷径提示。 */
+function playStepOverFx(arg, result) {
+  const topCard = cardAfter(model.steps[state.step].frames.length - 1);
+  if (!topCard) return;
+  pulse(topCard, "landed");
+  exprAt(center(topCard), "factorial(" + arg + ") = " + result + " (stepped over)");
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. 控制                                                             */
+/* ------------------------------------------------------------------ */
+
+function rebuild() {
+  clearFx();
+  model = buildTrace(state.n);
+  state.step = 0;
+  render();
+}
+
+function stepInto() {
+  if (state.step >= model.steps.length - 1) return;
+  const before = captureRects();
+  state.step += 1;
+  render();
+  playFx(model.steps[state.step].event, before);
+}
+
+/* Step over 只在栈顶下一条是 invokestatic（11）时生效：向前找到同一深度、调用方恢复到 imul（14）的那一步，
+ * 相当于把整段递归求值折叠成一步；其余情况退化为 stepInto()。 */
+function stepOver() {
+  if (state.step >= model.steps.length - 1) return;
+  const cur = model.steps[state.step];
+  if (!cur.next || cur.next.pc !== 11) { stepInto(); return; }
+  const callerDepth = cur.frames.length - 1;
+  const arg = cur.frames[callerDepth].stack[cur.frames[callerDepth].stack.length - 1];
+  let target = state.step + 1;
+  for (; target < model.steps.length; target++) {
+    const s = model.steps[target];
+    if (s.frames.length === cur.frames.length && (s.done || s.next.pc === 14)) break;
+  }
+  clearFx();
+  state.step = Math.min(target, model.steps.length - 1);
+  render();
+  const after = model.steps[state.step];
+  const top = after.frames[after.frames.length - 1];
+  const result = top ? top.stack[top.stack.length - 1] : after.result;
+  playStepOverFx(arg, result);
+}
+
+function stopRun() {
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+    $("#run").textContent = "Run";
+  }
+}
+
+function toggleRun() {
+  if (state.timer) { stopRun(); return; }
+  if (state.step >= model.steps.length - 1) return;
+  $("#run").textContent = "Pause";
+  state.timer = setInterval(() => {
+    if (state.step >= model.steps.length - 1) { stopRun(); return; }
+    stepInto();
+  }, FX.run);
+  stepInto();
+}
+
+function hasPendingInput() {
+  return $("#n").value !== String(state.n);
+}
+
+function syncControlState() {
+  const started = state.step > 0;
+  const atEnd = state.step >= model.steps.length - 1;
+  const blocked = hasPendingInput();
+  $("#n").disabled = started;
+  $("#apply").disabled = started || !blocked;
+  $("#step-into").disabled = atEnd || blocked;
+  $("#step-over").disabled = atEnd || blocked;
+  $("#run").disabled = atEnd || blocked;
+}
+
+function apply() {
+  stopRun();
+  state.n = clampN($("#n").value);
+  $("#n").value = String(state.n);
+  rebuild();
+}
+
+/* 控件事件：改状态前先 stopRun；输入事件只同步控件状态。 */
+$("#apply").addEventListener("click", apply);
+$("#step-into").addEventListener("click", () => { stopRun(); stepInto(); });
+$("#step-over").addEventListener("click", () => { stopRun(); stepOver(); });
+$("#run").addEventListener("click", toggleRun);
+$("#reset").addEventListener("click", () => {
+  stopRun();
+  clearFx();
+  state.step = 0;
+  $("#n").value = String(state.n);
+  render();
+});
+$("#n").addEventListener("input", syncControlState);
+$("#n").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("#apply").disabled) apply(); });
+$$(".toolbar button").forEach((btn) => btn.addEventListener("click", () => btn.blur()));
+
+/* 快捷键：I / Space / → 单步（Step into），O / Shift + → Step over，R 重置。
+ * 忽略带 Ctrl/Meta/Alt 的组合键，避免干扰浏览器默认快捷键（Cmd+I / Cmd+O / Cmd+R 等）。 */
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === " " || e.key === "ArrowRight") {
+    e.preventDefault();
+    if ($("#step-into").disabled) return;
+    stopRun();
+    if (e.shiftKey) stepOver(); else stepInto();
+  } else if (e.key === "i" || e.key === "I") {
+    e.preventDefault();
+    if ($("#step-into").disabled) return;
+    stopRun();
+    stepInto();
+  } else if (e.key === "o" || e.key === "O") {
+    e.preventDefault();
+    if ($("#step-over").disabled) return;
+    stopRun();
+    stepOver();
+  } else if (e.key === "r" || e.key === "R") {
+    stopRun();
+    clearFx();
+    state.step = 0;
+    $("#n").value = String(state.n);
+    render();
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* 7. 深链与启动                                                        */
+/* ------------------------------------------------------------------ */
+
+/* 深链参数：n / step / fx；fx=0/1 覆盖本地偏好并同步复选框。 */
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const fx = q.get("fx");
+  if (fx === "0" || fx === "1") {
+    fxToggle.checked = fx === "1";
+    try { localStorage.setItem("recursion-fx", fx); } catch (e) { /* ignore */ }
+  }
+  syncFxMode();
+  if (q.get("n") !== null) state.n = clampN(q.get("n"));
+  $("#n").value = String(state.n);
+  model = buildTrace(state.n);
+  const raw = parseInt(q.get("step"), 10);
+  state.step = Number.isFinite(raw) ? Math.max(0, Math.min(raw, model.steps.length - 1)) : 0;
+  render();
+}
+
+initFromQuery();
+</script>
+</body>
+</html>
