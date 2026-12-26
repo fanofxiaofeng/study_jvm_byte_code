@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recursive Frames in a JVM Call Stack — factorial(n)</title>
 <style>
-  /* 语义色与 intro_interactive 保持一致：blue=byte offset，amber=slot index，green=constant pool index。
-     栈与栈之间的搬运（包括 ireturn 把返回值压回调用方）用灰色，不占语义色。 */
+  /* 语义色与 intro_interactive 保持一致：blue=byte offset，amber=slot index，green=constant pool index
+     （green 也用于最终返回值横幅 .result-banner）。栈与栈之间的搬运（包括 ireturn 把返回值压回调用方）用灰色，不占语义色。 */
   :root {
     --bg: #f4f6fa;
     --card: #ffffff;
@@ -96,7 +96,7 @@
   .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
   .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
   .num-cp { color: var(--green); font-weight: 700; background: var(--green-soft); border-radius: 3px; padding: 0 2px; }
-  .num-offset, .num-slot, .num-cp, .scard { cursor: pointer; }
+  .num-offset, .num-slot, .num-cp, .scard, .tick { cursor: pointer; }
   .num-offset:hover, .num-slot:hover, .num-cp:hover { text-decoration: underline; }
 
   /* ---- constant pool ---- */
@@ -144,11 +144,15 @@
     30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
     100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
   }
-  /* 操作数栈按 max_stack=3 画满 3 个单元格：空单元虚线，压入的值 solid + 浅蓝底。 */
-  .stackwrap { display: flex; flex-direction: column-reverse; gap: 3px; }
-  .scard { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 5px; background: #fafbfd; font-family: var(--mono); font-size: 11.5px; color: #b0b8c4; }
+  /* 操作数栈按 max_stack=3 画满 3 个单元格：空单元虚线，压入的值 solid + 浅蓝底；
+     编号 1..3 放在卡片外的 .rail 上（与 article01_web 一致），是深度刻度而非格子内的标签。 */
+  .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
+  .rail { display: flex; flex-direction: column-reverse; gap: 3px; width: 20px; flex: 0 0 auto; }
+  .tick { height: 22px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
+  .tick:hover { color: var(--blue); }
+  .stack { display: flex; flex-direction: column-reverse; gap: 3px; flex: 1; min-width: 0; }
+  .scard { height: 22px; display: flex; align-items: center; padding: 0 8px; border: 1px dashed var(--line); border-radius: 5px; background: #fafbfd; font-family: var(--mono); font-size: 11.5px; color: #b0b8c4; }
   .scard:hover { border-color: #c9d3e0; }
-  .scard .u { font-size: 10px; color: #8c99a8; }
   .scard .v { flex: 1; text-align: center; }
   .scard.filled { border-style: solid; border-color: #cfe0fb; background: var(--blue-soft); color: var(--ink); }
   .scard.filled .v { font-weight: 700; }
@@ -229,7 +233,7 @@
     <span><span class="num-offset" data-kind="offset">2</span> byte offset</span>
     <span><span class="num-slot" data-kind="slot">0</span> slot index</span>
     <span><span class="num-cp" data-kind="cp">#7</span> constant pool index</span>
-    <span>Click any colored number or stack unit box to see what it means.</span>
+    <span>Click any colored number, depth mark or stack unit box to see what it means.</span>
   </div>
 
   <div class="numinfo" id="numinfo"></div>
@@ -284,14 +288,16 @@ const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
  * - 换字节码/换 Java 源码：按下面顺序同步改 8 处
  *   1) SOURCE 与 SRC_LINE（源码行号 ↔ 字节码偏移）；2) INSNS（off / hex / desc / kind / slot / arg / cp）；
  *   3) CP（抄 javap -v FactorialCalculator.class 片段，#7 要与 invokestatic.cp 一致）；
- *   4) buildTrace() 的 switch(ins.off)——这才是真正的控制流；INSNS.next / arg 只供 GROUP_LABEL 画静态分组标题，不参与执行；
+ *   4) buildTrace() 的 switch(ins.off)——这才是真正的控制流；INSNS.next 供 GROUP_LABEL 画静态分组标题，
+ *      INSNS.arg 供 GROUP_LABEL 与 insnHtml() 显示跳转目标，二者都不参与执行；
  *   5) stepOver() 里识别 invokestatic / imul 的偏移常量（当前 11 / 14）；
  *   6) NUM_TEXT.offset 的字节偏移举例；7) HTML 中 #progress 的初始值（step 0 / 25）；
  *   8) 配套文章 RecursionArticleWeb_cn.md 的源码、javap 输出、步数与偏移量说明。
  * - 静态分支分组：BRANCH_INS / GROUP_LABEL（用分支指令的 next 与 arg 定位两条分支的起始偏移）
- * - 改 n 范围：clampN()、HTML input 的 min/max、工具栏标签 n (1–4)、CSS --card-h / --stack-cap
- * - 改帧面板：.frame-card / .frame-cols + renderFrames()；每帧画满 3 个 unit 格，只有 .filled 是真实栈值；栈底钉住、新帧向上叠
- * - 改动画：FX + playFx()；清场 clearFx()
+ * - 改 n 范围：clampN()、HTML input 的 min/max、工具栏标签 n (1–4)、CSS --card-h 与 .callstack 的 min-height 公式
+ *   （--stack-cap 由 renderFrames() 按 state.n 动态写入，不需改声明）
+ * - 改帧面板：.frame-card / .frame-cols + renderFrames()；每帧画满 3 个 unit 格（编号在卡片外的 .rail 上），只有 .filled 是真实栈值；栈底钉住、新帧向上叠
+ * - 改动画：FX + playFx()；清场 clearFx()；动画开关见 fxToggle / syncFxMode() 与 localStorage 的 recursion-fx
  */
 
 /* ------------------------------------------------------------------ */
@@ -375,7 +381,8 @@ function cloneFrames(frames) {
  *   next=null 表示 ireturn 弹掉最后一帧、调用栈清空，done=true 时 result 为最终返回值。
  * - frames 数组自底向上，与 #frames 的 DOM 顺序一致：frames[0]（frame 0）是显示范围内的最底层帧，
  *   frame 0 的调用方帧被省略；最后一帧是正在运行的栈顶帧。waiting=true 表示停在 invokestatic 等结果。
- * - 每帧 f.pc 是待执行指令的字节偏移，f.stack 是该帧操作数栈（自底向上，最多 max_stack=3 个单位）。
+ * - 每帧 f.pc 是该帧下一条待执行指令的字节偏移（模拟快照字段，不是 JVMS 里每条线程唯一的 pc 寄存器；
+ *   也不再显示在帧卡片上，避免与规范术语混淆），f.stack 是该帧操作数栈（自底向上，最多 max_stack=3 个单位）。
  * - steps[i].event 描述“刚执行完的那条指令”，供 playFx() 补画搬运过程；step 0 的 event 为 null。
  *   kind 与字段对应：load/const{value}、branch{take,target,cond}、arith{a,b,r,text}、
  *   call{arg}、return{value,fromIndex}；depth 是发生该事件的帧在 frames 中的下标。
@@ -388,7 +395,7 @@ function buildTrace(n) {
     done: false,
     result: null,
     event: null,
-    desc: "factorial(" + n + "): first frame pushed, pc = 0."
+    desc: "factorial(" + n + "): first frame pushed, ready at offset 0."
   }];
   let done = false;
   let result = null;
@@ -564,7 +571,7 @@ const GROUP_LABEL = {
   [BRANCH_INS.arg]: "jump target · recursive case (n > 1)"
 };
 
-/* active 是栈顶帧下一条待执行指令；waiting 标记调用方停在 invokestatic 上的 pc。 */
+/* active 是栈顶帧下一条待执行指令；waiting 标记调用方停在 invokestatic（偏移 11）上等结果。 */
 function renderInsns(snap) {
   const activeOff = snap.next ? snap.next.pc : -1;
   const waiting = {};
@@ -624,12 +631,14 @@ function renderFrames(snap) {
     const stateText = top ? "running" : "waiting for factorial(" + (f.n - 1) + ")";
     const stateCls = "frame-state" + (top ? "" : " waiting");
     // 3 个 unit 格子始终画全（DOM 从底到顶：unit 1, 2, 3）；只有 .filled 才是真实栈值。
+    // 编号放在卡片外的 .rail 上，与 article01_web 的栈深刻度保持一致。
+    const ticks = Array.from({ length: 3 }, (_, i) =>
+      '<div class="tick" data-kind="unit" title="operand stack depth mark ' + (i + 1) + ' of 3">' + (i + 1) + "</div>").join("");
     const cards = Array.from({ length: 3 }, (_, i) => {
       const v = f.stack[i];
       return '<div class="scard' + (v !== undefined ? " filled" : "") + '" data-unit="' + (i + 1) +
         '" data-kind="unit" title="operand stack unit ' + (i + 1) + ' of 3">' +
-        '<span class="u">' + (i + 1) + '</span><span class="v">' +
-        (v !== undefined ? v : "") + "</span></div>";
+        '<span class="v">' + (v !== undefined ? v : "") + "</span></div>";
     }).join("");
     return '<div class="frame-card' + (top ? " on" : "") + '" data-depth="' + depth + '">' +
       '<div class="frame-head"><span class="frame-title">' +
@@ -642,8 +651,8 @@ function renderFrames(snap) {
             '<span class="num-slot" data-kind="slot">0</span><span>n</span>' +
             '<span class="ltype">int</span><span class="lval">' + f.n + "</span></div></div>" +
         '<div><div class="region-title">Operand Stack</div>' +
-          '<div class="stackwrap">' + cards + "</div>" +
-          '<div class="frame-meta">depth = ' + f.stack.length + ' / 3 · pc ' + f.pc + "</div></div>" +
+          '<div class="stackwrap"><div class="rail">' + ticks + '</div><div class="stack">' + cards + "</div></div>" +
+          '<div class="frame-meta">depth = ' + f.stack.length + " / 3</div></div>" +
       "</div></div>";
   }).join("");
 }
@@ -668,7 +677,7 @@ const NUM_TEXT = {
   offset: "<b>Byte offset</b>: the address of this instruction inside the method's <code>code[]</code> array, not its line number. <code>if_icmpgt</code> at 2 takes 3 bytes, so the next instruction starts at 5; <code>invokestatic</code> at 11 takes 3 bytes, so <code>imul</code> starts at 14. The <code>7</code> in <code>if_icmpgt 7</code> is also a byte offset — the target to jump to.",
   slot: "<b>Slot index</b>: a cell number in a frame's local variable table. <code>factorial</code> is <code>static</code>, so there is no <code>this</code> and parameter <code>n</code> starts at slot 0. The orange <code>0</code> in <code>iload_0</code> is this slot index too — it copies the int from slot 0 onto the operand stack. Every frame has its own slot 0.",
   cp: "<b>Constant pool index</b>: <code>#7</code> is neither an offset nor a frame number. It points to the 7th constant-pool entry, a <code>Methodref</code> for <code>FactorialCalculator.factorial:(I)I</code>.",
-  unit: "<b>Stack unit</b>: each frame's operand stack has <code>max_stack=3</code> units, drawn as boxes 1..3 from bottom to top. Filled boxes are the values currently on the stack; dashed boxes are unused units. <code>stack=3</code> is the capacity of <em>one</em> frame's operand stack, not the number of frames on the call stack.",
+  unit: "<b>Stack unit</b>: each frame's operand stack has <code>max_stack=3</code> units, drawn as 3 boxes from bottom to top; the marks 1..3 beside the boxes are depth thresholds, not labels inside the boxes. Filled boxes are the values currently on the stack; dashed boxes are unused units. <code>stack=3</code> is the capacity of <em>one</em> frame's operand stack, not the number of frames on the call stack.",
   "cp-gap": "<b>Excerpt</b>: only the entries used in this demo are shown. <code>#n</code> is the index in the full constant pool, not the row number in this panel; ... marks omitted entries."
 };
 
@@ -701,6 +710,8 @@ function fxLater(fn, ms) {
   fxTimers.add(id);
   return id;
 }
+/* 清掉临时特效：定时器、overlay 动画、元素动画和 fired/reading/landed/pushed 类。
+ * 不要在这里清空 .frames 或隐藏 .result-banner：那是帧状态，由 render() 根据快照负责。 */
 function clearFx() {
   fxTimers.forEach((id) => clearTimeout(id));
   fxTimers.clear();
@@ -734,7 +745,8 @@ function center(el) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-/* 必须在 render() 之前调用：渲染会重建 #insns / #frames 的 DOM。 */
+/* 必须在 render() 之前调用：渲染会重建 #insns / #frames 的 DOM。
+ * 坐标用 getBoundingClientRect() 取视口坐标，因为 #fx-layer 是 fixed 定位。 */
 function captureRects() {
   return {
     frames: $$("#frames .frame-card").map((el) => ({
