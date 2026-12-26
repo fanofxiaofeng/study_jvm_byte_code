@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Three Kinds of Numbers in a javap Listing</title>
+<title>Three Kinds of Numbers in javap Output</title>
 <style>
   /* 语义色：blue=byte offset，amber=slot index，green=constant pool index；--*-soft 为浅底。帧值用普通黑色，不占语义色。 */
   :root {
@@ -195,7 +195,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Three Kinds of Numbers in a javap Listing</h1>
+  <h1>Three Kinds of Numbers in javap Output</h1>
   <div class="sub">Switch between <code>add</code> / <code>sum</code> / <code>big</code> and step through to see what byte offsets, slots, and constant pool indices each mean.</div>
 
   <div class="toolbar">
@@ -488,11 +488,13 @@ function renderCp(snap) {
  * data-slot 既是行标识，也是 captureFrameRects() 里 before.locals 的 key（须等于 insn.slot）；
  * data-group 供 lload_ 高亮定位 long 所在行，坐标仍按 data-slot 取同一行的 .lval；
  * .lval 中心是芯片飞出的起点。
+ * Name 列带 title：它来自 class 文件的 LocalVariableTable 调试属性（JVMS §4.7.13），
+ * 不是 JVM 帧里的字段（§2.6.1 只按数字索引局部变量），避免读者误以为指令按名字取值。
  */
 function renderLocals() {
   const box = $("#locals");
   box.innerHTML =
-    '<div class="local-head"><span>Slot</span><span>Name</span><span>Value</span></div>' +
+    '<div class="local-head"><span>Slot</span><span title="Source name from the class file\'s optional LocalVariableTable debug attribute (JVMS §4.7.13, printed by javap -v); the JVM frame itself has only numbered slots, and bytecode instructions address slots by number">Name</span><span>Value</span></div>' +
     model.locals.map((l) => {
       const cls = "local" + (l.wide ? " wide" : "");
       const group = l.group ? ' data-group="' + l.group + '"' : "";
@@ -543,7 +545,7 @@ function render() {
 /* 点击数字时按 data-kind 查这里；cp-gap 解释摘录中的省略号。 */
 const NUM_TEXT = {
   offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. <code>ldc</code> occupies bytes 0 and 1, so the next instruction starts at 2.",
-  slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells.",
+  slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells. At runtime the JVM's local variable array has only indices, no names — the <code>Name</code> column comes from the optional <code>LocalVariableTable</code> debug attribute in the class file (JVMS §4.7.13), which <code>javap -v</code> prints so you can match slots back to the Java source. Bytecode instructions address slots by number only.",
   cp: "<b>Constant pool index</b>: #7 is neither an offset nor a value — it indexes the 7th entry of the constant pool, and looking it up gives Integer 1000000.",
   unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum. The marks 1..stack are depth thresholds, not stack indices used by instructions; 0 means an empty stack.",
   "cp-gap": "<b>Excerpt</b>: only a few constant-pool entries are shown. #n is the index in the full constant pool, not the row number in this panel; ... marks entries that were omitted."
