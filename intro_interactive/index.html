@@ -547,7 +547,7 @@ const NUM_TEXT = {
   offset: "<b>Byte offset</b>: the address of this instruction inside the method's code[] array, not its position in the listing. <code>ldc</code> occupies bytes 0 and 1, so the next instruction starts at 2.",
   slot: "<b>Slot index</b>: a cell number in the local variable table, starting at 0. In instance methods this always takes slot 0; long / double take two cells. At runtime the JVM's local variable array has only indices, no names — the <code>Name</code> column comes from the optional <code>LocalVariableTable</code> debug attribute in the class file (JVMS §4.7.13), which <code>javap -v</code> prints so you can match slots back to the Java source. Bytecode instructions address slots by number only.",
   cp: "<b>Constant pool index</b>: #7 is neither an offset nor a value — it indexes the 7th entry of the constant pool, and looking it up gives Integer 1000000.",
-  unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum. The marks 1..stack are depth thresholds, not stack indices used by instructions; 0 means an empty stack.",
+  unit: "<b>Stack unit</b>: the operand stack measures depth in units, and long / double take two units — that is why depth is 4 when both longs are on the stack in sum.",
   "cp-gap": "<b>Excerpt</b>: only a few constant-pool entries are shown. #n is the index in the full constant pool, not the row number in this panel; ... marks entries that were omitted."
 };
 
