@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-increment on the Operand Stack</title>
+<style>
+  /* 语义色：blue=byte offset，amber=slot index，green=constant pool index；帧值用普通黑色。 */
+  :root {
+    --bg: #f4f6fa;
+    --card: #fff;
+    --ink: #212121;
+    --muted: #6b7785;
+    --line: #e3e7ee;
+    --blue: #1565c0;
+    --blue-soft: #e8f0fe;
+    --amber: #f4b400;
+    --amber-soft: #fff3e0;
+    --green: #2e7d32;
+    --green-soft: #e8f5e9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
+    --fx-fly: 620ms;
+    --fx-copy: 700ms;
+    --fx-land: 620ms;
+    --fx-fire: 700ms;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .sub code { font-family: var(--mono); font-size: 12px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .btn:hover { border-color: #c9d3e0; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn kbd { margin-left: 6px; padding: 0 4px; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 600; background: rgba(255,255,255,.18); color: inherit; }
+  .btn:not(.primary) kbd { background: #f1f4f9; border-color: var(--line); color: var(--muted); }
+  .spacer { flex: 1; }
+  .progress { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
+  .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
+  .numinfo b { color: var(--ink); }
+  .numinfo code { font-family: var(--mono); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 12px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .card-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { font-size: 12.5px; margin: 0; letter-spacing: .02em; color: var(--muted); font-weight: 700; }
+  .hint { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  .code { padding: 8px 0; font-family: var(--mono); font-size: 12.5px; }
+  .line { display: flex; gap: 10px; padding: 0 12px; white-space: pre; }
+  .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
+  .line.on { background: var(--blue-soft); }
+  .line.fired { animation: fire var(--fx-fire) ease-out; }
+  @keyframes fire { 0% { background: var(--amber-soft); } 100% { background: transparent; } }
+
+  .insns { padding: 6px 0; font-family: var(--mono); font-size: 12.5px; }
+  .insn { display: grid; grid-template-columns: 34px 70px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0 4px 12px; }
+  .insn .off { width: 34px; padding-right: 10px; text-align: right; border-right: 1px solid var(--line); }
+  .insn-body { grid-column: 3; display: grid; grid-template-columns: minmax(96px, .36fr) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; padding: 0 12px 0 10px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .insn .mn, .insn .note { min-width: 0; }
+  /* 注释照抄 JVMS 3.11 的多行写法，pre-line 保留换行并继续自动折行。 */
+  .insn .note { color: var(--muted); font-size: 11.5px; white-space: pre-line; }
+  .insn.active .insn-body { background: var(--blue-soft); border-left-color: var(--blue); }
+  .insn.done { opacity: .55; }
+  .insn.fired .insn-body { animation: fire var(--fx-fire) ease-out; }
+  .chips { display: inline-flex; gap: 3px; }
+  .chip { font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: #f1f4f9; color: #4a5568; }
+
+  .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
+  .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
+  .num-cp { color: var(--green); font-weight: 700; background: var(--green-soft); border-radius: 3px; padding: 0 2px; }
+  .num-offset, .num-slot, .num-cp { cursor: pointer; }
+  .num-offset:hover, .num-slot:hover, .num-cp:hover { text-decoration: underline; }
+
+  .cp { padding: 6px 0; font-family: var(--mono); font-size: 12.5px; }
+  .cprow { display: flex; gap: 8px; padding: 3px 12px; }
+  .cprow.hit { background: var(--green-soft); }
+  .cprow .idx { width: 34px; text-align: right; }
+  .cprow .val { color: var(--muted); }
+  .cprow.gap { padding-top: 1px; padding-bottom: 1px; color: #b0b8c4; cursor: pointer; }
+  .cprow.gap .idx, .cprow.gap .val { color: #b0b8c4; }
+  .cprow.gap .val { font-size: 11px; }
+
+  .fieldbox { padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .fieldbox .label { color: var(--muted); }
+  .fieldbox .value { color: var(--ink); font-weight: 700; font-size: 15px; }
+  .fieldbox.changed .value { animation: land var(--fx-land) ease-out; }
+
+  /* ---- frame ---- */
+  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 196px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
+  .frame-state { grid-column: 1 / -1; grid-row: 1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
+  .frame-state.returned { background: var(--green-soft); color: var(--green); }
+  .frame-region { grid-row: 2; min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+  .locals-region { grid-column: 1; }
+  .stack-region { grid-column: 2; }
+  .region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .region-title { display: block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+  /* returned 表示帧已弹出：隐藏两个区域，改用 Frame popped 提示；Reset 只需重绘。 */
+  .frame-body.returned .frame-region { display: none; }
+  .frame-note { grid-column: 1 / -1; grid-row: 2; margin: 0; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; color: #2e5b32; line-height: 1.6; }
+  .frame-note b { color: var(--green); }
+  .frame-body:not(.returned) .frame-note { display: none; }
+  /* 局部变量表：一行一个 slot；表头固定，data-slot 供动画定位。 */
+  .locals { padding-top: 2px; font-family: var(--mono); font-size: 12.5px; }
+  .local-head, .local { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .local-head { padding: 0 8px 4px; color: var(--muted); font-size: 11px; }
+  .local { position: relative; min-height: 30px; padding: 5px 8px; border-top: 1px solid var(--line); background: #fff; }
+  .local:last-child { border-bottom: 1px solid var(--line); }
+  .local .num-slot { justify-self: start; min-width: 34px; text-align: center; }
+  .local .lname { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local .lval { font-weight: 400; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local.reading { animation: read var(--fx-copy) ease-out; }
+  @keyframes read { 0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); } 30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); } 100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); } }
+  /* depth 是栈的度量注脚：放在卡片下方并右对齐，避免和栈顶值争视线。 */
+  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 8px 0 0; }
+  .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
+  .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
+  .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; cursor: pointer; }
+  .tick:hover { color: var(--blue); }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
+  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 0 7px; font-family: var(--mono); font-size: 11.5px; }
+  .scard.wide { height: 52px; flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .scard.wide .v, .scard.wide .t { flex: 1 0 100%; }
+  .scard.wide .t { text-align: right; }
+  .scard .v { font-weight: 400; color: var(--ink); flex: 0 0 auto; }
+  .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scard.landed { animation: land var(--fx-land) ease-out; }
+  @keyframes land { 0% { box-shadow: 0 0 0 0 rgba(100,116,139,.45); transform: scale(.96); } 40% { box-shadow: 0 0 0 5px rgba(100,116,139,.12); transform: scale(1.03); } 100% { box-shadow: 0 0 0 0 rgba(100,116,139,0); transform: scale(1); } }
+  .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
+
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
+  .fx-path.cp { stroke: var(--green); }
+  .fx-token { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 12px; font-weight: 700; color: #fff; background: #374151; border: 1px solid #374151; border-radius: 7px; padding: 2px 7px; box-shadow: 0 4px 12px rgba(31,35,40,.28); white-space: nowrap; will-change: transform, opacity; }
+  .fx-token.cp { background: var(--green); border-color: var(--green); }
+  .fx-ring { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #94a3b8; }
+  .fx-ring.cp { border-color: var(--green); }
+  .fx-tip { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 9.5px; color: #4b5563; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 2px 5px; white-space: nowrap; will-change: transform, opacity; }
+  .fx-tip.cp { color: var(--green); border-color: var(--green); }
+  .fx-expr { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #3d2c00; background: var(--amber-soft); border: 1px solid #e0a800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+  @media (max-width: 1080px) {
+    .frame-body { grid-template-columns: 1fr; }
+    .frame-state, .frame-region { grid-column: 1; grid-row: auto; }
+  }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .insn { grid-template-columns: 30px 64px minmax(0, 1fr); column-gap: 8px; }
+    .insn .off { width: 30px; padding-right: 8px; }
+    .insn-body { grid-template-columns: 1fr; }
+  }
+  /* 动画开关关闭时停掉 CSS 动画；不再用 prefers-reduced-motion 媒体查询强制禁用，
+     否则移动端系统开启「减少动态效果」时，Animation 复选框会被锁死为未选中。 */
+  .fx-off .line.fired, .fx-off .insn.fired .insn-body,
+  .fx-off .local.reading, .fx-off .scard.landed,
+  .fx-off .fieldbox.changed .value { animation: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">JVMS 3.11 · POST-INCREMENT</div>
+  <h1>Post-increment on the Operand Stack</h1>
+  <div class="sub">A step-by-step reading of JVMS 3.11: why <code>return index++;</code> needs <code>dup</code>, <code>getfield</code>, <code>dup2_x1</code>, <code>putfield</code> and <code>lreturn</code>.</div>
+
+  <div class="toolbar">
+    <button id="step" class="btn primary">Step ▶ <kbd>Space</kbd></button>
+    <button id="run" class="btn">Run</button>
+    <button id="reset" class="btn">Reset</button>
+    <span class="spacer"></span>
+    <span class="progress" id="progress">step 0 / 8</span>
+    <label class="toggle"><input id="fx-toggle" type="checkbox" checked> Animation</label>
+  </div>
+
+  <div class="legend">
+    <span><span class="num-offset" data-kind="offset">2</span> byte offset</span>
+    <span><span class="num-slot" data-kind="slot">0</span> slot index</span>
+    <span><span class="num-cp" data-kind="cp">#4</span> constant pool index</span>
+    <span>Click any colored number to see what it means.</span>
+  </div>
+
+  <div class="numinfo" id="numinfo"></div>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card-box">
+        <div class="card-head"><h2>Counter.java</h2><span class="hint" id="src-hint"></span></div>
+        <div class="code" id="source"></div>
+      </section>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Bytecode</h2><span class="hint" id="bc-hint"></span></div>
+        <div class="insns" id="insns"></div>
+      </section>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Constant Pool (Excerpt)</h2><span class="hint">#n is a symbolic reference</span></div>
+        <div class="cp" id="cp"></div>
+      </section>
+
+      <section class="card-box">
+        <div class="card-head"><h2>Object Fields</h2><span class="hint">state outside the frame</span></div>
+        <div class="fieldbox" id="fieldbox"><span class="label">this.index</span><span class="value" id="field-value">0</span></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card-box" id="frame">
+        <div class="card-head"><h2 id="frame-title">Current Frame</h2><span class="hint" id="frame-hint"></span></div>
+        <div class="frame-body" id="frame-body">
+          <span class="frame-state" id="frame-state">running</span>
+          <div class="frame-region locals-region">
+            <div class="region-head"><span class="region-title">Local Variable Table</span></div>
+            <div class="locals" id="locals"></div>
+          </div>
+          <div class="frame-region stack-region">
+            <div class="region-head"><span class="region-title">Operand Stack</span></div>
+            <div class="stackwrap">
+              <div class="rail" id="rail"></div>
+              <div class="stack" id="stack"></div>
+            </div>
+            <div class="stackhead" title="operand stack · depth marks (units, bottom → top)"><span id="depth">depth = 0 / 7</span></div>
+          </div>
+          <div class="frame-note" id="frame-note"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="fx-layer" aria-hidden="true"></div>
+
+<script>
+"use strict";
+
+/* DOM 简写：$$ 返回真数组，方便直接 .map() / .forEach()。 */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+/*
+ * 维护入口速查（改一处前先对照这里，避免面板之间失配）：
+ * - 规范示例：JVMS 3.11（return index++）；#4 是规范里的字段符号引用号，本机 javap 的 #7 只是常量池布局差异。
+ *   MODEL.insns[].note 照抄 JVMS 3.11 的逐行注释（多行用 \n，insnHtml() 里给续行补 // 前缀），改注释时以规范为准。
+ * - 视觉语义：blue=byte offset，amber=slot index，green=constant pool index；帧值用普通黑色
+ *   （CSS :root 的 --blue/--amber/--green、.num-* / .fx-*、.legend、NUM_TEXT，不新增颜色）。
+ * - 换指令/栈快照：按下面顺序同步改 6 处
+ *   1) SOURCE 与每条 insn.line（源码行号）；2) MODEL.insns（off / hex / text / slot / cp / note / kind / line，
+ *      aload_0 的 0 作为 slot 编号拆到 insn.slot，按 .num-slot 橙色渲染，与局部变量表同色）；
+ *   3) MODEL.steps（next / field / stack / state / result）：next 是当前快照高亮、下一步将执行的
+ *      MODEL.insns 下标，-1 表示帧已弹出；field 是 this.index 的值；stack 是本步执行后的栈快照；
+ *      result 显示在 .frame-note；同时检查 renderSource() 的源码行号 4 与 renderField() 的 step 判断 7；
+ *   4) MODEL.frame（stack=7 / locals=1 / args_size=1）与 CP（#4 的 Fieldref）；
+ *   5) playFx() 的 switch(ins.kind) 与各分支的飞行值/提示文案；
+ *   6) HTML 中 #progress 的初始值（step 0 / 8）、#depth 的初始值、NUM_TEXT 与 .legend 示例数字
+ *      （当前为 offset 2 / slot 0 / cp #4，与 intro_interactive、recursion_web 的彩色数字图例一致）。
+ * - 栈值结构：ref(t) = {v:"ref",t,u:1}，long(v,t) = {v,t,u:2}；u 是操作数栈单位数，depth 按 u 求和。
+ * - 改面板：Bytecode 四列（偏移 / 字节 / 助记符 / 注释）在 .insn / insnHtml()；帧在 renderLocals() / renderStack()；字段在 renderField()。
+ * - 改返回后表现：renderStack() 里的 #frame-title / #frame-note 与 .frame-body.returned 样式；Reset 只需重绘。
+ * - 改动画：FX + playFx()；清场 clearFx()；动画开关见 fxToggle / syncFxMode()。
+ * - 键盘快捷键：Space / ArrowRight 单步，R 重置（见文件末尾 keydown 监听）；按钮上的 <kbd> 提示与之一一对应。
+ */
+
+const SOURCE = [
+  "public class Counter {",
+  "    private long index = 0;",
+  "    public long nextIndex() {",
+  "        return index++;",
+  "    }",
+  "}"
+];
+
+const CP = [
+  { id: 4, kind: "Fieldref", val: "Counter.index : J" }
+];
+
+const state = { step: 0, timer: null };
+
+const FX = { fly: 620, fade: 160, ring: 320, fire: 700, copy: 700, land: 620, expr: 720, run: 1150, stagger: 130 };
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty("--fx-fly", FX.fly + "ms");
+rootStyle.setProperty("--fx-copy", FX.copy + "ms");
+rootStyle.setProperty("--fx-land", FX.land + "ms");
+rootStyle.setProperty("--fx-fire", FX.fire + "ms");
+
+/* 动画开关：默认开启，用户可随时勾选/取消，并持久化到 localStorage。
+ * 旧实现在系统命中 prefers-reduced-motion: reduce 时强制取消并禁用复选框，
+ * 手机端（如 iOS「减少动态效果」）因此无法开启动画；现在只由用户选择决定。 */
+const fxLayer = $("#fx-layer");
+const fxTimers = new Set();
+const fxToggle = $("#fx-toggle");
+try { fxToggle.checked = localStorage.getItem("post-inc-fx") !== "0"; } catch (e) { /* ignore */ }
+function fxOn() { return fxToggle.checked; }
+function syncFxMode() {
+  document.documentElement.classList.toggle("fx-off", !fxOn());
+}
+
+function fxLater(fn, ms) {
+  const id = window.setTimeout(() => { fxTimers.delete(id); fn(); }, ms);
+  fxTimers.add(id);
+  return id;
+}
+/* 清掉临时特效：定时器、overlay 动画、元素动画和 fired/reading/landed/changed 类。
+ * 不要在这里移除 .returned：那是帧状态，不是特效。 */
+function clearFx() {
+  fxTimers.forEach((id) => clearTimeout(id));
+  fxTimers.clear();
+  fxLayer.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  fxLayer.replaceChildren();
+  const fb = $(".frame-body");
+  if (fb) fb.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $$(".fired, .reading, .landed, .changed").forEach((el) => el.classList.remove("fired", "reading", "landed", "changed"));
+}
+fxToggle.addEventListener("change", () => {
+  try { localStorage.setItem("post-inc-fx", fxToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  syncFxMode();
+  clearFx();
+});
+syncFxMode();
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+function center(el) {
+  if (!el) return { x: 0, y: 0 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+const ref = (t) => ({ v: "ref", t: t, u: 1 });
+const long = (v, t) => ({ v: String(v), t: t, u: 2 });
+
+const MODEL = {
+  title: "long nextIndex()",
+  frame: { stack: 7, locals: 1, args: 1 },
+  insns: [
+    { off: 0, hex: ["2a"], text: "aload_", slot: 0, note: "Push this", kind: "loadThis", line: 4 },
+    { off: 1, hex: ["59"], text: "dup", note: "Make a copy of it", kind: "dup", line: 4 },
+    { off: 2, hex: ["b4", "04"], text: "getfield", cp: 4,
+      note: "One of the copies of this is consumed\npushing long field index,\nabove the original this", kind: "getfield", line: 4 },
+    { off: 5, hex: ["5d"], text: "dup2_x1",
+      note: "The long on top of the operand stack is\ninserted into the operand stack below the\noriginal this", kind: "dup2x1", line: 4 },
+    { off: 6, hex: ["0a"], text: "lconst_1", note: "Push long constant 1", kind: "lconst1", line: 4 },
+    { off: 7, hex: ["61"], text: "ladd", note: "The index value is incremented...", kind: "ladd", line: 4 },
+    { off: 8, hex: ["b5", "04"], text: "putfield", cp: 4,
+      note: "...and the result stored in the field", kind: "putfield", line: 4 },
+    { off: 11, hex: ["ad"], text: "lreturn",
+      note: "The original value of index is on top of\nthe operand stack, ready to be returned", kind: "lreturn", line: 4 }
+  ],
+  steps: [
+    { next: 0, field: 0, stack: [], state: "running" },
+    { next: 1, field: 0, stack: [ref("this")], state: "running" },
+    { next: 2, field: 0, stack: [ref("this"), ref("this copy")], state: "running" },
+    { next: 3, field: 0, stack: [ref("this"), long(0, "index old")], state: "running" },
+    { next: 4, field: 0, stack: [long(0, "index copy"), ref("this"), long(0, "index old")], state: "running" },
+    { next: 5, field: 0, stack: [long(0, "index copy"), ref("this"), long(0, "index old"), long(1, "1L")], state: "running" },
+    { next: 6, field: 0, stack: [long(0, "index copy"), ref("this"), long(1, "index + 1")], state: "running" },
+    { next: 7, field: 1, stack: [long(0, "index old")], state: "running" },
+    { next: -1, field: 1, stack: [], state: "returned", result: 0 }
+  ]
+};
+
+/* ---------- 渲染 ---------- */
+
+function renderSource(snap) {
+  const box = $("#source");
+  box.innerHTML = SOURCE.map((line, i) => {
+    const n = i + 1;
+    const on = snap.state !== "returned" && n === 4; // 4 = SOURCE 中 return index++; 的行号（1-based）
+    return '<div class="line' + (on ? " on" : "") + '" data-line="' + n + '"><span class="ln">' + n + "</span>" +
+      (esc(line) || "&nbsp;") + "</div>";
+  }).join("");
+  $("#src-hint").textContent = "executing " + MODEL.title;
+}
+
+function insnHtml(ins) {
+  let mn = esc(ins.text);
+  if (ins.slot !== undefined) mn += '<span class="num-slot" data-kind="slot">' + ins.slot + "</span>";
+  if (ins.cp !== undefined) mn += ' <span class="num-cp" data-kind="cp">#' + ins.cp + "</span>";
+  const chips = '<span class="chips">' + ins.hex.map((h) => '<span class="chip">0x' + h + "</span>").join("") + "</span>";
+  const note = esc(ins.note).replace(/\n/g, "\n// "); // 照抄 JVMS 3.11：多行注释每行都带 // 前缀
+  return '<span class="off num-offset" data-kind="offset">' + ins.off + "</span>" + chips +
+    '<span class="insn-body"><span class="mn">' + mn + '</span><span class="note">// ' + note + "</span></span>";
+}
+
+function renderInsns(snap) {
+  $("#insns").innerHTML = MODEL.insns.map((ins, i) => {
+    const cls = "insn" + (i === snap.next ? " active" : "") + (snap.next === -1 || i < snap.next ? " done" : "");
+    return '<div class="' + cls + '" data-i="' + i + '">' + insnHtml(ins) + "</div>";
+  }).join("");
+  const f = MODEL.frame;
+  $("#bc-hint").textContent = "stack=" + f.stack + " · locals=" + f.locals + " · args_size=" + f.args;
+}
+
+function renderCp(snap) {
+  const active = snap.next >= 0 ? MODEL.insns[snap.next] : null;
+  const last = snap.next > 0 ? MODEL.insns[snap.next - 1] : null;
+  const used = active && active.cp;
+  const justUsed = last && last.cp;
+  const rows = [{ gap: true }, CP[0], { gap: true }];
+  $("#cp").innerHTML = rows.map((r) => {
+    if (r.gap) return '<div class="cprow gap" data-kind="cp-gap"><span class="idx">...</span><span class="val">entries omitted</span></div>';
+    const hit = used === r.id || justUsed === r.id;
+    return '<div class="cprow' + (hit ? " hit" : "") + '" data-cp="' + r.id + '"><span class="idx num-cp" data-kind="cp">#' +
+      r.id + '</span><span>' + r.kind + '</span><span class="val">' + esc(r.val) + "</span></div>";
+  }).join("");
+}
+
+function renderField(snap) {
+  $("#field-value").textContent = String(snap.field);
+  // step 7 是 putfield #4 写回字段后的快照，此时给 Object Fields 一次落地高亮。
+  $("#fieldbox").classList.toggle("changed", snap.field === 1 && state.step === 7);
+}
+
+/* 竖表：表头固定一行；data-slot 供动画定位，.lval 中心是芯片飞出的起点。 */
+function renderLocals() {
+  $("#locals").innerHTML =
+    '<div class="local-head"><span>Slot</span><span>Name</span><span>Value</span></div>' +
+    '<div class="local" data-slot="0" title="Counter">' +
+      '<span class="num-slot" data-kind="slot">0</span>' +
+      '<span class="lname">this</span><span class="lval">ref</span>' +
+    "</div>";
+}
+
+/* 栈深按“单位”计；returned 状态隐藏区域，改用 Frame popped 提示。 */
+function renderStack(snap) {
+  const max = MODEL.frame.stack;
+  $("#rail").innerHTML = Array.from({ length: max }, (_, i) =>
+    '<div class="tick" data-kind="unit">' + (i + 1) + "</div>").join("");
+  $("#stack").innerHTML = snap.stack.length
+    ? snap.stack.map((v) => '<div class="scard' + (v.u === 2 ? " wide" : "") + '"><span class="v">' +
+        esc(v.v) + '</span><span class="t">' + esc(v.t) + (v.u === 2 ? " · 2 units" : "") + "</span></div>").join("")
+    : '<div class="empty">(empty)</div>';
+  const depth = snap.stack.reduce((s, v) => s + v.u, 0);
+  $("#depth").textContent = "depth = " + depth + " / " + max;
+  const returned = snap.state === "returned";
+  const st = $("#frame-state");
+  st.textContent = returned ? "returned" : "running";
+  st.className = "frame-state" + (returned ? " returned" : "");
+  $("#frame-body").classList.toggle("returned", returned);
+  $("#frame-title").textContent = returned ? "Frame popped" : "Current Frame";
+  $("#frame-hint").textContent = MODEL.title;
+  $("#frame-note").innerHTML = returned
+    ? "<b>Frame popped.</b> lreturn returned " + esc(String(snap.result)) +
+      " to the caller; this frame's local variable table and operand stack no longer exist."
+    : "";
+}
+
+function render() {
+  const snap = MODEL.steps[state.step];
+  renderSource(snap);
+  renderInsns(snap);
+  renderCp(snap);
+  renderField(snap);
+  renderLocals();
+  renderStack(snap);
+  $("#progress").textContent = "step " + state.step + " / " + (MODEL.steps.length - 1);
+  $("#step").disabled = state.step >= MODEL.steps.length - 1;
+  $("#run").disabled = state.step >= MODEL.steps.length - 1;
+}
+
+/* ---------- 数字解释 ---------- */
+
+const NUM_TEXT = {
+  offset: "<b>Byte offset</b>: the address of the instruction in code[]. getfield occupies bytes 2-4, so the next instruction starts at 5.",
+  slot: "<b>Slot index</b>: a numbered cell in the local variable table. In an instance method, slot 0 holds this.",
+  cp: "<b>Constant pool index</b>: #4 is a symbolic Fieldref. The JVM resolves it to the field Counter.index of type long.",
+  unit: "<b>Stack unit</b>: a long occupies two units."
+};
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-kind]");
+  if (!el) return;
+  const text = NUM_TEXT[el.dataset.kind];
+  if (text) $("#numinfo").innerHTML = text;
+});
+
+/* ---------- 动画 ---------- */
+
+/*
+ * 必须在 render() 之前调用：渲染会重建 #locals / #stack / #cp / #insns 的 DOM。
+ * 坐标用 getBoundingClientRect() 取视口坐标，因为 #fx-layer 是 fixed 定位。
+ */
+function captureRects() {
+  const cards = $$("#stack .scard");
+  return {
+    local: center($("#locals .local .lval")),
+    cp: center($('#cp .cprow[data-cp] .idx')),
+    field: center($("#field-value")),
+    insns: $$("#insns .insn").map(center),
+    stack: cards.map(center),
+    card: cards[cards.length - 1] || null
+  };
+}
+/* 加一次性高亮类；到期由 fxLater 清理，Reset 时也会统一清掉。 */
+function pulse(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  fxLater(() => el.classList.remove(cls), FX.fire + 80);
+}
+/* 落点处的扩散圈。 */
+function ring(p, variant) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-ring" + (variant ? " " + variant : "");
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([{ transform: "scale(.4)", opacity: .9 }, { transform: "scale(2)", opacity: 0 }],
+    { duration: FX.ring, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+/* 起点到终点的贝塞尔弧线；cp 用绿色，栈内搬运走默认灰色。 */
+function drawArc(from, to, variant) {
+  if (!fxOn() || !from || !to) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "fx-svg");
+  const path = document.createElementNS(ns, "path");
+  const lift = Math.min(36, 12 + Math.abs(to.y - from.y) * .12);
+  path.setAttribute("d", "M " + from.x + " " + from.y +
+    " C " + (from.x + (to.x - from.x) * .3) + " " + (from.y - lift) + ", " +
+    ((from.x + to.x) / 2) + " " + (to.y - lift) + ", " + to.x + " " + to.y);
+  path.setAttribute("class", "fx-path" + (variant ? " " + variant : ""));
+  svg.appendChild(path);
+  fxLayer.appendChild(svg);
+  const len = Math.ceil(path.getTotalLength());
+  if (!len) { svg.remove(); return; }
+  path.style.strokeDasharray = String(len);
+  path.style.strokeDashoffset = String(len);
+  const a = path.animate([
+    { strokeDashoffset: len, opacity: 0 },
+    { strokeDashoffset: 0, opacity: .85, offset: .55 },
+    { strokeDashoffset: 0, opacity: 0 }
+  ], { duration: FX.fly, easing: "ease-out" });
+  a.onfinish = () => svg.remove();
+}
+/* 值芯片：从起点飞到终点，可带说明标签；结束后淡出并移除节点。 */
+function flyValue(from, to, text, opts) {
+  if (!fxOn() || !from || !to) return;
+  opts = opts || {};
+  const tok = document.createElement("div");
+  tok.className = "fx-token" + (opts.variant ? " " + opts.variant : "");
+  tok.textContent = String(text);
+  fxLayer.appendChild(tok);
+  const w = tok.offsetWidth, h = tok.offsetHeight;
+  const at = (p, s) => "translate(" + (p.x - w / 2) + "px," + (p.y - h / 2) + "px) scale(" + s + ")";
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 14 };
+  const a = tok.animate([
+    { transform: at(from, .6), opacity: 0 },
+    { transform: at(mid, 1.1), opacity: 1, offset: .45 },
+    { transform: at(to, .85), opacity: 1 }
+  ], { duration: opts.duration || FX.fly, easing: "cubic-bezier(.3,.05,.25,1)", fill: "forwards" });
+  if (opts.tip) {
+    const tip = document.createElement("div");
+    tip.className = "fx-tip" + (opts.variant ? " " + opts.variant : "");
+    tip.textContent = opts.tip;
+    fxLayer.appendChild(tip);
+    const ta = tip.animate([
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 28) + "px)", opacity: 0 },
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 40) + "px)", opacity: 1, offset: .35 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 40) + "px)", opacity: 1, offset: .8 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 34) + "px)", opacity: 0 }
+    ], { duration: opts.duration || FX.fly, easing: "ease-out", fill: "forwards" });
+    ta.onfinish = () => tip.remove();
+  }
+  a.onfinish = () => {
+    ring(to, opts.variant);
+    const out = tok.animate([{ opacity: 1, transform: at(to, .85) }, { opacity: 0, transform: at(to, .6) }],
+      { duration: FX.fade });
+    out.onfinish = () => tok.remove();
+  };
+}
+/* 结果表达式浮层，例如 0 + 1 = 1。 */
+function exprAt(p, text) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-expr";
+  d.textContent = text;
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([
+    { opacity: 0, transform: "translate(-50%,-140%)" },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .3 },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .75 },
+    { opacity: 0, transform: "translate(-50%,-160%)" }
+  ], { duration: FX.expr, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+/*
+ * 播放“刚执行的指令”的动画：executed 是指令下标，before 是 render() 前的坐标。
+ * 面板已经切到执行后的快照，动画负责补上刚才那条指令的搬运过程。
+ * before.stack 是执行前各栈卡的视口中心，按 push 顺序排列（最后一个是栈顶）；
+ * before.insns[executed] 是刚执行指令所在行，供 lconst_1 这类常量编码在指令里的压栈作为起点。
+ */
+function playFx(executed, before) {
+  if (!fxOn() || executed < 0) return;
+  const ins = MODEL.insns[executed];
+  const cards = $$("#stack .scard");
+  const top = cards.length ? center(cards[cards.length - 1]) : null;
+  const insnEl = $$("#insns .insn")[executed];
+  const lineEl = $('#source .line[data-line="' + ins.line + '"]');
+  pulse(insnEl, "fired");
+  pulse(lineEl, "fired");
+  if (top && ins.kind !== "dup2x1") pulse(cards[cards.length - 1], "landed");
+
+  switch (ins.kind) {
+    case "loadThis":
+      if (top) {
+        drawArc(before.local, top);
+        flyValue(before.local, top, "ref", { tip: "slot 0 → stack" });
+        pulse($("#locals .local"), "reading");
+      }
+      break;
+    case "dup":
+      if (top && before.stack[0]) {
+        drawArc(before.stack[0], top);
+        flyValue(before.stack[0], top, "ref", { tip: "dup: copy this" });
+      }
+      break;
+    case "getfield":
+      if (top && before.cp) {
+        drawArc(before.cp, top, "cp");
+        flyValue(before.cp, top, "0", { variant: "cp", tip: "cp #4 → stack" });
+      }
+      break;
+    case "dup2x1": {
+      // JVMS 6.5.dup2_x1 Form 2：复制栈顶占两单位的 long，插到下面的 this 之下；
+      // 渲染后 cards[0] 是新插入的副本，cards[last] 仍是留在栈顶的原件。
+      const from = before.stack[before.stack.length - 1];
+      const copy = cards[0];
+      if (from && copy) {
+        const to = center(copy);
+        drawArc(from, to);
+        flyValue(from, to, "0", { tip: "dup2_x1: copy long" });
+        pulse(copy, "landed");
+      }
+      break;
+    }
+    case "lconst1": {
+      // 常量 1 编码在 opcode 0x0a 里，不来自局部变量表、常量池或字段，起点就是这条指令本身。
+      const from = before.insns[executed];
+      if (from && top) {
+        drawArc(from, top);
+        flyValue(from, top, "1", { tip: "constant in opcode" });
+      }
+      break;
+    }
+    case "ladd":
+      if (top && before.stack.length >= 2) {
+        const a = before.stack[before.stack.length - 2];
+        const b = before.stack[before.stack.length - 1];
+        drawArc(b, top);
+        flyValue(a, top, "0", { duration: FX.fly - 60, tip: "index" });
+        fxLater(() => flyValue(b, top, "1", { duration: FX.fly - 60, tip: "1L" }), FX.stagger);
+        exprAt(center(cards[cards.length - 1]), "0 + 1 = 1");
+      }
+      break;
+    case "putfield":
+      if (before.stack.length >= 2) {
+        const from = before.stack[before.stack.length - 1];
+        drawArc(from, before.field, "cp");
+        flyValue(from, before.field, "1", { variant: "cp", tip: "putfield #4: write back" });
+        pulse($("#fieldbox"), "changed");
+      }
+      break;
+    case "lreturn":
+      if (before.stack[0]) {
+        const to = { x: before.stack[0].x, y: before.stack[0].y - 110 };
+        drawArc(before.stack[0], to);
+        flyValue(before.stack[0], to, "0", { tip: "lreturn: old value" });
+      }
+      break;
+  }
+}
+
+/* ---------- 控制 ---------- */
+
+/* 单步：先抓旧坐标，再推进 step 并重绘，最后播放动画。 */
+function stepForward() {
+  if (state.step >= MODEL.steps.length - 1) return;
+  const executed = MODEL.steps[state.step].next;
+  const before = captureRects();
+  state.step += 1;
+  render();
+  playFx(executed, before);
+}
+function stopRun() {
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+    $("#run").textContent = "Run";
+  }
+}
+/* 自动播放：setInterval 驱动单步；按钮在 Run / Pause 之间切换。 */
+function toggleRun() {
+  if (state.timer) { stopRun(); return; }
+  if (state.step >= MODEL.steps.length - 1) return;
+  $("#run").textContent = "Pause";
+  state.timer = setInterval(() => {
+    if (state.step >= MODEL.steps.length - 1) { stopRun(); return; }
+    stepForward();
+  }, FX.run);
+  stepForward();
+}
+function reset() {
+  stopRun();
+  clearFx();
+  state.step = 0;
+  render();
+}
+
+$("#step").addEventListener("click", () => { stopRun(); stepForward(); });
+$("#run").addEventListener("click", toggleRun);
+$("#reset").addEventListener("click", reset);
+$$(".toolbar button").forEach((btn) => btn.addEventListener("click", () => btn.blur()));
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); stopRun(); stepForward(); }
+  else if (e.key === "r" || e.key === "R") reset();
+});
+
+/* 深链参数：step / fx；fx=0/1 覆盖本地偏好并同步复选框。 */
+function initFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const fx = q.get("fx");
+  if (fx === "0" || fx === "1") {
+    fxToggle.checked = fx === "1";
+    try { localStorage.setItem("post-inc-fx", fx); } catch (e) { /* ignore */ }
+  }
+  syncFxMode();
+  const raw = parseInt(q.get("step"), 10);
+  state.step = Number.isFinite(raw) ? Math.max(0, Math.min(raw, MODEL.steps.length - 1)) : 0;
+  render();
+}
+initFromQuery();
+</script>
+</body>
+</html>
