@@ -5,200 +5,279 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>arrays — newarray, anewarray, multianewarray</title>
 <style>
+  /* 语义色：blue=byte offset，amber=slot index / operand，green=constant pool index & returned。
+     与 article01_web/web/index.html 保持一致；帧值用普通黑色，不占语义色。 */
   :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #212121;
+    --muted: #6b7785;
+    --line: #e3e7ee;
     --blue: #1565c0;
     --blue-soft: #e8f0fe;
     --amber: #f4b400;
-    --amber-soft: #fff8e1;
+    --amber-soft: #fff3e0;
     --green: #2e7d32;
-    --ink: #1f2328;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --bg: #f6f8fb;
-    --card: #ffffff;
-    --mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-            "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --green-soft: #e8f5e9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* --fx-* 由 JS 的 FX 同步；改动画时长时两处一起改。 */
+    --fx-copy: 760ms;
+    --fx-land: 700ms;
+    --fx-fire: 760ms;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.55; }
-  .app { max-width: 1320px; margin: 0 auto; padding: 28px 22px 40px; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
   .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; color: var(--blue); text-transform: uppercase; margin-bottom: 6px; }
-  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
-  .lead { margin: 0; color: var(--muted); font-size: 14px; }
-  .lead code { font-family: var(--mono); font-size: 12.5px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
-  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 16px 0 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-  .seg { display: flex; background: #eef2f7; border-radius: 10px; padding: 3px; flex-wrap: wrap; }
-  .seg button { border: 0; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
-  .seg button.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgba(16,24,40,.10); }
-  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
-  .btn:hover { border-color: #c9d2df; }
-  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-  .btn.primary:hover { background: #0d4fa0; }
-  .btn:disabled { opacity: .45; cursor: default; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .sub code { font-family: var(--mono); font-size: 12px; background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+
+  /* ---- toolbar ---- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { border: 0; background: #fff; padding: 6px 12px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.active { background: var(--blue-soft); color: var(--blue); font-weight: 700; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .btn:hover { border-color: #c9d3e0; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn kbd { margin-left: 6px; padding: 0 4px; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 600; background: rgba(255,255,255,.18); color: inherit; }
   .spacer { flex: 1; }
-  .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 16px; align-items: start; }
-  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; }
-  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 14px 9px; border-bottom: 1px solid #f0f2f5; }
-  .card-head h2 { font-size: 12px; margin: 0; letter-spacing: .02em; color: var(--ink); }
-  .hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-  .code { padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; }
-  .line { display: flex; gap: 12px; padding: 0 14px; white-space: pre; }
+  .progress { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+
+  /* ---- legend + info ---- */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
+  .numinfo { font-size: 12.5px; color: var(--muted); margin: -4px 2px 10px; min-height: 18px; }
+  .numinfo b { color: var(--ink); }
+  .numinfo .k { color: var(--blue); font-weight: 700; }
+  .numinfo .done { color: var(--green); font-weight: 700; }
+
+  /* ---- grid ---- */
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 12px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { font-size: 12.5px; margin: 0; letter-spacing: .02em; color: var(--muted); font-weight: 700; }
+  .hint { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  /* ---- source ---- */
+  .code { padding: 8px 0; font-family: var(--mono); font-size: 12.5px; }
+  .line { display: flex; gap: 10px; padding: 0 12px; white-space: pre; }
   .line .ln { width: 18px; text-align: right; color: #b0b8c4; user-select: none; }
-  .line.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .line.active .ln { color: var(--blue); }
+  .line.active { background: var(--blue-soft); }
+  .line.fired { animation: fire var(--fx-fire) ease-out; }
+  @keyframes fire {
+    0% { background: var(--amber-soft); }
+    100% { background: transparent; }
+  }
+
+  /* ---- instructions ---- */
+  /* offset / bytes / mnemonic / note 四列；高亮只覆盖 mnemonic + note。 */
   .insns { padding: 6px 0; }
-  .insn { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 12px; align-items: baseline; }
-  .insn .off { color: #98a2b3; text-align: right; }
-  .insn .mn { color: var(--ink); }
-  .insn .detail { color: var(--muted); font-size: 10.5px; text-align: right; }
-  .insn.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .insn.active .mn { color: var(--blue); font-weight: 700; }
-  .bytes { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; }
-  .brow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; }
-  .brow .off { width: 26px; text-align: right; color: #98a2b3; font-family: var(--mono); font-size: 10.5px; }
-  .brow .chip { font-family: var(--mono); font-size: 11px; line-height: 1; padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); background: #fafbfc; color: var(--ink); }
-  .brow .chip.opcode { background: var(--blue-soft); border-color: #b9cdf1; color: #0d47a1; font-weight: 700; }
-  .brow .chip.operand { background: var(--amber-soft); border-color: #f1d27a; color: #6b4e00; }
-  .brow.active { background: #f3f7ff; outline: 1px solid #d6e4fb; }
-  .brow .tex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 2px; }
-  .cp { padding: 7px 0; }
-  .cp-row { display: grid; grid-template-columns: 34px 84px minmax(0, 1fr); gap: 8px; padding: 5px 14px; font-family: var(--mono); font-size: 11px; }
-  .cp-row .idx { color: #98a2b3; text-align: right; }
-  .cp-row .tag { color: var(--blue); }
-  .cp-row .val { color: var(--ink); overflow-wrap: anywhere; }
-  .cp-row.active { background: var(--amber-soft); box-shadow: inset 3px 0 0 var(--amber); }
-  .cp-note { padding: 8px 14px 10px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-  .heap { padding: 12px 14px 14px; }
-  .array-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  /* --byte-col 由 renderInsns() 按当前方法最长指令的字节数设置，保证同方法各行对齐。 */
+  .insn { display: grid; grid-template-columns: 34px var(--byte-col, 148px) minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0 4px 12px; font-family: var(--mono); font-size: 12.5px; }
+  .insn .off { width: 34px; padding-right: 10px; text-align: right; border-right: 1px solid var(--line); }
+  /* --mn-col 由 renderInsns() 按当前方法最长助记符设置；60% 上限保证注释列始终有空间。 */
+  .insn-body { grid-column: 3; display: grid; grid-template-columns: clamp(96px, var(--mn-col, 160px), 60%) minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; padding: 0 12px 0 10px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .insn .mn { min-width: 0; white-space: nowrap; }
+  .insn .note { color: var(--muted); font-size: 11.5px; min-width: 0; }
+  .insn.active .insn-body { background: var(--blue-soft); border-left-color: var(--blue); }
+  .insn.done { opacity: .55; }
+  .insn.fired .insn-body { animation: fire var(--fx-fire) ease-out; }
+  .chips { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }
+  .chip { font-size: 10.5px; padding: 1px 4px; border-radius: 4px; background: #f1f4f9; color: #4a5568; }
+
+  /* ---- numbers ---- */
+  .num-offset { color: var(--blue); font-weight: 700; background: var(--blue-soft); border-radius: 3px; padding: 0 2px; }
+  .num-slot { color: #b26a00; font-weight: 700; background: var(--amber-soft); border-radius: 3px; padding: 0 2px; }
+  .num-cp { color: var(--green); font-weight: 700; background: var(--green-soft); border-radius: 3px; padding: 0 2px; }
+
+  /* ---- constant pool ---- */
+  .cp { padding: 6px 0; font-family: var(--mono); font-size: 12.5px; }
+  .cprow { display: flex; gap: 8px; padding: 3px 12px; }
+  .cprow.hit { background: var(--green-soft); }
+  .cprow .idx { width: 34px; text-align: right; }
+  .cprow .tag { color: var(--muted); }
+  .cprow .val { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+  .cprow.gap { padding-top: 1px; padding-bottom: 1px; color: #b0b8c4; }
+  .cprow.gap .idx { color: #b0b8c4; }
+  .cprow.gap .val { color: #b0b8c4; font-size: 11px; }
+  .cp-note { padding: 4px 12px 6px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  /* ---- heap ---- */
+  .heap { padding: 10px 12px 12px; font-family: var(--mono); font-size: 12px; }
+  .array-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-size: 11.5px; color: var(--muted); }
   .array-head b { color: var(--ink); font-weight: 700; }
   .array-window { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
-  .ellipsis { font-family: var(--mono); font-size: 12px; color: #a0a8b5; padding: 0 2px 6px; }
-  .arr-cell { width: 44px; border: 1px solid var(--line); border-radius: 7px; background: #fbfcfe; text-align: center; padding: 3px 2px 4px; }
-  .arr-cell .ai { display: block; font-family: var(--mono); font-size: 9px; color: #98a2b3; }
-  .arr-cell .av { display: block; font-family: var(--mono); font-size: 12px; font-weight: 700; }
-  .arr-cell.write { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 0 3px #d7e5fb; }
-  .arr-cell.write .ai, .arr-cell.write .av { color: #fff; }
-  .arr-cell.read { background: #fffdf3; border-color: var(--amber); box-shadow: 0 0 0 3px #fff1c7; }
-  .arr-cell.read .ai { color: #8a6d1a; }
-  .object-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: #fbfcfe; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ellipsis { font-size: 12px; color: #b0b8c4; padding: 0 2px 6px; }
+  .arr-cell { width: 44px; border: 1px solid var(--line); border-radius: 7px; background: #fff; text-align: center; padding: 3px 2px 4px; }
+  .arr-cell .ai { display: block; font-size: 9px; color: #8c99a8; }
+  .arr-cell .av { display: block; font-size: 12px; font-weight: 700; }
+  .arr-cell.landed, .object-card.landed { animation: land var(--fx-land) ease-out; }
+  .object-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #f8fafc; font-size: 11px; color: var(--muted); }
   .object-card b { color: var(--ink); }
   .grid-wrap { display: flex; flex-direction: column; gap: 5px; }
-  .grid-row { display: flex; align-items: center; gap: 4px; }
-  .row-label { width: 22px; text-align: right; font-family: var(--mono); font-size: 9px; color: #98a2b3; }
-  .grid-cell { width: 46px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
-  .grid-note { margin-top: 7px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
-  .no-array { padding: 8px 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .frame { padding: 12px 14px 14px; }
-  .frame-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-  .frame-head .mname { font-family: var(--mono); font-size: 12px; font-weight: 700; }
-  .state { font-family: var(--mono); font-size: 10.5px; }
-  .state.running { color: var(--blue); }
-  .state.returned { color: var(--green); }
-  .frame-body { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
-  .frame-col { min-width: 0; }
-  .stack-col { min-width: 120px; }
-  .sublabel { font-size: 10px; color: var(--muted); margin: 8px 0 5px; letter-spacing: .02em; }
-  .locals { display: flex; flex-wrap: wrap; gap: 8px; }
-  .local { min-width: 104px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; padding: 6px 9px; }
-  .local .lname { font-family: var(--mono); font-size: 10.5px; color: var(--ink); }
-  .local .ltype { font-family: var(--mono); font-size: 9.5px; color: var(--muted); float: right; }
-  .local .lval { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
-  .local .lslot { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 1px; }
-  .local.empty { border-style: dashed; background: #fafbfc; min-height: 46px; display: flex; align-items: center; justify-content: center; }
-  .local.empty .lslot { margin-top: 0; font-size: 10px; }
-  .stack { display: flex; flex-direction: column-reverse; gap: 4px; width: 110px; }
-  .unitrow { display: flex; align-items: center; gap: 7px; }
-  .unitlabel { font-family: var(--mono); font-size: 9px; color: #a0a8b5; width: 40px; text-align: right; white-space: nowrap; }
-  .cell { width: 62px; height: 25px; border-radius: 6px; border: 1px solid var(--line); background: #fbfcfe; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; }
-  .cell.filled { background: var(--blue-soft); border-color: #b9cdf1; }
-  .cell.int { background: #eef6ff; }
-  .cell.fresh { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; }
-  .depth { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 4px; }
-  .description { margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; min-height: 48px; font-family: var(--mono); font-size: 12px; color: #374151; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-  .description .k { color: var(--blue); font-weight: 700; }
-  .description .done { color: var(--green); font-weight: 700; }
-  @media (max-width: 980px) {
-    .grid { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+  .grid-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .row-label { width: 22px; text-align: right; font-size: 9px; color: #8c99a8; }
+  .grid-cell { width: 46px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 9.5px; color: var(--muted); }
+  .grid-note { margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+  .no-array { color: #b0b8c4; font-size: 12px; padding: 2px 0; }
+
+  /* ---- frame ---- */
+  .frame-body { display: grid; grid-template-columns: minmax(0, 1fr) 196px; column-gap: 12px; row-gap: 8px; align-items: start; padding: 10px 12px 12px; }
+  .frame-state { grid-column: 1 / -1; grid-row: 1; display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
+  .frame-state.returned { background: var(--green-soft); color: var(--green); }
+  .frame-region { grid-row: 2; min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+  .locals-region { grid-column: 1; }
+  .stack-region { grid-column: 2; }
+  .region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .region-title { display: block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+  /* returned 表示帧已弹出：隐藏两个区域，改用 Frame popped 提示；Reset 只需重绘。 */
+  .frame-body.returned .frame-region { display: none; }
+  .frame-note { grid-column: 1 / -1; grid-row: 2; margin: 0; border: 1px solid #c8e6c9; border-radius: 10px; background: #f1f8f2; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; color: #2e5b32; line-height: 1.6; }
+  .frame-note b { color: var(--green); }
+  .frame-body:not(.returned) .frame-note { display: none; }
+  /* 局部变量表：一行一个 slot；表头固定，data-slot 供定位和语义色标注。 */
+  .locals { padding-top: 2px; font-family: var(--mono); font-size: 12.5px; }
+  .local-head, .local { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .local-head { padding: 0 8px 4px; color: var(--muted); font-size: 11px; }
+  .local { position: relative; min-height: 30px; padding: 5px 8px; border-top: 1px solid var(--line); background: #fff; }
+  .local:last-child { border-bottom: 1px solid var(--line); }
+  .local .num-slot { justify-self: start; min-width: 34px; text-align: center; }
+  .local .lname { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local .lval { font-weight: 400; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .local .lval.unset { color: #b0b8c4; }
+  .local.reading { animation: read var(--fx-copy) ease-out; }
+  @keyframes read {
+    0% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+    30% { box-shadow: 0 0 0 4px rgba(244,180,0,.22); border-color: var(--amber); transform: translateY(-2px); }
+    100% { box-shadow: 0 0 0 0 rgba(244,180,0,0); }
+  }
+  .stackhead { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 8px 0 0; }
+  .stackhead span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .stackwrap { display: flex; gap: 6px; align-items: flex-end; min-width: 0; }
+  .rail { display: flex; flex-direction: column-reverse; gap: 4px; width: 22px; }
+  .tick { height: 24px; display: flex; align-items: center; justify-content: flex-end; font-family: var(--mono); font-size: 10px; color: #8c99a8; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 4px; flex: 1; min-width: 0; }
+  .scard { height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 0 8px; font-family: var(--mono); font-size: 12px; }
+  .scard .v { font-weight: 400; color: var(--ink); flex: 0 0 auto; }
+  .scard .t { font-size: 10.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scard.fresh { background: var(--blue); border-color: var(--blue); }
+  .scard.fresh .v, .scard.fresh .t { color: #fff; }
+  .scard.landed { animation: land var(--fx-land) ease-out; }
+  @keyframes land {
+    0% { box-shadow: 0 0 0 0 rgba(100,116,139,.45); transform: scale(.96); }
+    40% { box-shadow: 0 0 0 5px rgba(100,116,139,.12); transform: scale(1.03); }
+    100% { box-shadow: 0 0 0 0 rgba(100,116,139,0); transform: scale(1); }
+  }
+  .empty { color: #b0b8c4; font-family: var(--mono); font-size: 12px; padding: 6px 2px; }
+
+  /* ---- fx layer ---- */
+  /* fixed + 视口坐标；临时节点由动画自行移除，Reset/切换时由 clearFx() 统一清理。 */
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  .fx-svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .fx-path { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
+  .fx-path.slot { stroke: var(--amber); }
+  .fx-token { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 12px; font-weight: 700; color: #fff; background: #374151; border: 1px solid #374151; border-radius: 7px; padding: 2px 7px; box-shadow: 0 4px 12px rgba(31,35,40,.28); white-space: nowrap; will-change: transform, opacity; }
+  .fx-token.slot { background: var(--amber); border-color: #e0a800; color: #3d2c00; box-shadow: 0 4px 12px rgba(180,140,0,.28); }
+  .fx-ring { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #94a3b8; }
+  .fx-ring.slot { border-color: var(--amber); }
+  .fx-tip { position: absolute; left: 0; top: 0; font-family: var(--mono); font-size: 9.5px; color: #4b5563; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 2px 5px; white-space: nowrap; will-change: transform, opacity; }
+  .fx-tip.slot { color: #8a5a00; border-color: #e0a800; }
+  .fx-expr { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #3d2c00; background: var(--amber-soft); border: 1px solid #e0a800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+  @media (max-width: 1080px) {
+    .frame-body { grid-template-columns: 1fr; }
+    .frame-state, .frame-region { grid-column: 1; grid-row: auto; }
+  }
+  @media (max-width: 900px) {
+    .grid { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
     .col { display: contents; }
-    .card[data-order="1"] { order: 1; }
-    .card[data-order="2"] { order: 2; }
-    .card[data-order="3"] { order: 3; }
-    .card[data-order="4"] { order: 4; }
-    .card[data-order="5"] { order: 5; }
-    .card[data-order="6"] { order: 6; }
-    .app { padding: 20px 14px 32px; }
-    h1 { font-size: 22px; }
+    .card-box[data-order="1"] { order: 1; }
+    .card-box[data-order="2"] { order: 2; }
+    .card-box[data-order="3"] { order: 3; }
+    .card-box[data-order="4"] { order: 4; }
+    .card-box[data-order="5"] { order: 5; }
   }
-  @media (max-width: 560px) {
-    .progress { width: 100%; }
-    .spacer { display: none; }
-    .insn { grid-template-columns: 40px minmax(0, 1fr); row-gap: 2px; }
-    .insn .detail { grid-column: 2; text-align: left; }
+  @media (max-width: 640px) {
+    .insn { grid-template-columns: 30px var(--byte-col, 148px) minmax(0, 1fr); column-gap: 8px; }
+    .insn .off { width: 30px; padding-right: 8px; }
+    .insn-body { grid-template-columns: 1fr; }
   }
+  /* 动画开关关闭时停掉 CSS 动画；不再用 prefers-reduced-motion 媒体查询强制禁用，
+     否则移动端系统开启「减少动态效果」时，Animation 复选框会被锁死为未选中。 */
+  .fx-off .line.fired, .fx-off .insn.fired .insn-body,
+  .fx-off .local.reading, .fx-off .scard.landed,
+  .fx-off .arr-cell.landed, .fx-off .object-card.landed { animation: none; }
 </style>
 </head>
 <body>
-<div class="app">
+<div class="wrap">
   <header>
     <div class="eyebrow">JVMS 3.9 · ARRAYS</div>
     <h1>arrays, step by step</h1>
-    <p class="lead">
+    <p class="sub">
       Three allocation instructions: <code>newarray</code> for primitives, <code>anewarray</code> for references,
       <code>multianewarray</code> for multiple dimensions. Watch the stack, locals, and heap array change.
     </p>
   </header>
 
-  <section class="controls" aria-label="controls">
+  <div class="toolbar">
     <div class="seg" role="tablist" aria-label="method">
       <button data-method="createBuffer" class="active" role="tab" aria-selected="true">createBuffer</button>
       <button data-method="createThreadArray" role="tab" aria-selected="false">createThreadArray</button>
       <button data-method="create3DArray" role="tab" aria-selected="false">create3DArray</button>
     </div>
-    <div class="spacer"></div>
-    <button id="step" class="btn primary">Step ▶</button>
+    <span class="spacer"></span>
+    <button id="step" class="btn primary">Step ▶ <kbd>Space</kbd></button>
     <button id="run" class="btn">Run</button>
     <button id="reset" class="btn">Reset</button>
     <span id="progress" class="progress">step 0 / 16</span>
-  </section>
+    <label class="toggle"><input id="fx-toggle" type="checkbox" checked> Animation</label>
+  </div>
 
-  <section id="description" class="description" aria-live="polite"></section>
+  <div class="legend">
+    <span><span class="num-offset">0</span> byte offset</span>
+    <span><span class="num-slot">2</span> slot index</span>
+    <span><span class="num-cp">#7</span> constant pool index</span>
+  </div>
+
+  <div id="description" class="numinfo" aria-live="polite"></div>
 
   <main class="grid">
     <div class="col">
-      <section class="card" data-order="1">
-        <div class="card-head"><h2>source</h2><span class="hint">javac -g</span></div>
+      <section class="card-box" data-order="1">
+        <div class="card-head"><h2>Source</h2><span class="hint">javac -g</span></div>
         <div id="source" class="code"></div>
       </section>
-      <section class="card" data-order="2">
-        <div class="card-head"><h2>bytecode</h2><span class="hint">javap -v</span></div>
+      <section class="card-box" data-order="2">
+        <div class="card-head"><h2>Bytecode</h2><span class="hint">javap -v</span></div>
         <div id="insns" class="insns"></div>
       </section>
-      <section class="card" data-order="6">
-        <div class="card-head"><h2>constant pool</h2><span class="hint" id="cp-hint"></span></div>
+      <section class="card-box" data-order="5">
+        <div class="card-head"><h2>Constant Pool (Excerpt)</h2><span class="hint">#n is the index used for the lookup</span></div>
         <div id="cp" class="cp"></div>
       </section>
     </div>
 
     <div class="col">
-      <section class="card" data-order="3">
-        <div class="card-head"><h2>heap</h2><span class="hint">arrays</span></div>
+      <section class="card-box" data-order="3">
+        <div class="card-head"><h2>Heap</h2><span class="hint">arrays</span></div>
         <div id="heap" class="heap"></div>
       </section>
-      <section class="card" data-order="4">
-        <div class="card-head"><h2>current frame</h2><span class="hint" id="frame-state"></span></div>
-        <div id="frame" class="frame"></div>
-      </section>
-      <section class="card" data-order="5">
-        <div class="card-head"><h2>bytes</h2><span class="hint">bytes (hex)</span></div>
-        <div id="bytes" class="bytes"></div>
+      <section class="card-box" data-order="4" id="frame-box">
+        <div class="card-head"><h2 id="frame-title">Current Frame</h2><span class="hint" id="frame-hint"></span></div>
+        <div id="frame" class="frame-body"></div>
       </section>
     </div>
   </main>
 </div>
+
+<div id="fx-layer" aria-hidden="true"></div>
 
 <script>
 "use strict";
@@ -400,13 +479,13 @@ const BUILDERS = {
 const state = { method: "createBuffer", step: 0, timer: null };
 let model = BUILDERS[state.method]();
 
-const $ = (id) => document.getElementById(id);
-const stepBtn = $("step");
-const runBtn = $("run");
-const resetBtn = $("reset");
-const progress = $("progress");
-const description = $("description");
-const frameState = $("frame-state");
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const stepBtn = $("#step");
+const runBtn = $("#run");
+const resetBtn = $("#reset");
+const progress = $("#progress");
+const description = $("#description");
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -441,7 +520,6 @@ function render() {
 
   renderSource(s);
   renderInsns(s);
-  renderBytes(s);
   renderCp(s);
   renderHeap(s);
   renderFrame(s);
@@ -454,68 +532,90 @@ function render() {
   const ended = state.step >= lastStep();
   const running = state.timer !== null;
   stepBtn.disabled = ended || running;
-  runBtn.disabled = ended || running;
+  runBtn.disabled = ended;
   resetBtn.disabled = false;
 }
 
 function renderSource(s) {
-  $("source").innerHTML = model.source.map((text, i) => {
+  $("#source").innerHTML = model.source.map((text, i) => {
     const on = i + 1 === s.line;
-    return `<div class="line${on ? " active" : ""}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
+    return `<div class="line${on ? " active" : ""}" data-line="${i + 1}"><span class="ln">${i + 1}</span><span>${esc(text)}</span></div>`;
   }).join("");
 }
 
+/* 语义色：*_n 里的 n 是 slot 编号（橙），#n 是常量池索引（绿）；
+ * multianewarray #10, 2 里的维度 2 保持普通文本。 */
+function mnHtml(text) {
+  return esc(text).replace(
+    /\b((?:i|l|f|d|a)(?:load|store))_(\d+)\b|#(\d+)/g,
+    (_, mn, slot, cp) => cp !== undefined
+      ? '<span class="num-cp">#' + cp + "</span>"
+      : mn + '_<span class="num-slot">' + slot + "</span>"
+  );
+}
+
+/* Bytecode 四列：offset / 0x.. / mnemonic / note；字节芯片保持中性灰，与 article01_web 一致。 */
 function renderInsns(s) {
-  $("insns").innerHTML = model.insns.map((ins, i) => {
+  const maxBytes = Math.max(...model.insns.map((ins) => ins.bytes.length));
+  /* 每个 0x.. 芯片按 34px、间距 3px 计，外加 4px 余量；动态宽度只随当前方法的最长指令变化。 */
+  $("#insns").style.setProperty("--byte-col",
+    `calc(${maxBytes} * 34px + ${maxBytes - 1} * 3px + 4px)`);
+  $("#insns").innerHTML = model.insns.map((ins, i) => {
     const on = i === s.active;
-    return `<div class="insn${on ? " active" : ""}">
-      <span class="off">${ins.off}</span>
-      <span class="mn">${esc(ins.text)}</span>
-      <span class="detail">${esc(ins.detail)}</span>
+    const done = i < s.active ? " done" : "";
+    const chips = '<span class="chips">' + ins.bytes.map((b) => '<span class="chip">0x' + b + "</span>").join("") + "</span>";
+    return `<div class="insn${on ? " active" : ""}${done}" data-i="${i}">
+      <span class="off num-offset">${ins.off}</span>${chips}
+      <span class="insn-body"><span class="mn">${mnHtml(ins.text)}</span><span class="note">// ${esc(ins.detail)}</span></span>
     </div>`;
   }).join("");
+
+  /* 量出当前方法最长助记符的固有宽度（含 .num-slot / .num-cp 的着色内边距），
+   * 设为 --mn-col，让同一方法所有行的注释左边缘对齐且尽量不换行。 */
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:fixed;left:-9999px;top:0;white-space:nowrap;";
+  probe.style.font = getComputedStyle($("#insns .mn")).font;
+  document.body.appendChild(probe);
+  let maxMn = 0;
+  $$("#insns .mn").forEach((el) => {
+    probe.innerHTML = el.innerHTML;
+    maxMn = Math.max(maxMn, probe.getBoundingClientRect().width);
+  });
+  probe.remove();
+  $("#insns").style.setProperty("--mn-col", Math.ceil(maxMn + 8) + "px");
 }
 
-function renderBytes(s) {
-  $("bytes").innerHTML = model.insns.map((ins, i) => {
-    const on = i === s.active;
-    const chips = ins.bytes.map((b, k) => {
-      const role = ins.roles[k] === "opcode" ? "opcode" : "operand";
-      return `<span class="chip ${role}">0x${b}</span>`;
-    }).join("");
-    return `<div class="brow${on ? " active" : ""}">
-      <span class="off">${ins.off}</span>
-      <span>${chips}</span>
-      <span class="tex">${esc(ins.text)}</span>
-    </div>`;
-  }).join("");
-}
-
+/* 与 intro_interactive 一致：只展示本方法用到的条目，缺口与末尾用 ... entries omitted 标明，
+ * 让 #n 明确是完整常量池中的索引，而不是本面板的行号。 */
 function renderCp(s) {
-  const hint = model.cp.length
-    ? `#${model.cp[0].index} – #${model.cp[model.cp.length - 1].index}`
-    : "none";
-  $("cp-hint").textContent = hint;
-
   const active = s.active >= 0 ? model.insns[s.active].cp : null;
-  if (!model.cp.length) {
-    $("cp").innerHTML = `<div class="cp-note">${esc(model.cpNote)}</div>`;
-    return;
-  }
-  $("cp").innerHTML = model.cp.map((row) => {
-    const on = row.index === active;
-    return `<div class="cp-row${on ? " active" : ""}">
-      <span class="idx">#${row.index}</span>
-      <span class="tag">${esc(row.tag)}</span>
+  const rows = [];
+  let prev = 0;
+  model.cp.forEach((row) => {
+    if (row.index > prev + 1) rows.push({ gap: true });
+    rows.push(row);
+    prev = row.index;
+  });
+  rows.push({ gap: true });
+
+  const html = rows.map((row) => {
+    if (row.gap) {
+      return '<div class="cprow gap" title="Entries omitted from this excerpt"><span class="idx">...</span><span class="val">entries omitted</span></div>';
+    }
+    const hit = row.index === active;
+    return `<div class="cprow${hit ? " hit" : ""}">
+      <span class="idx num-cp">#${row.index}</span>
+      <span>${esc(row.tag)}</span>
       <span class="val">${esc(row.value)}</span>
     </div>`;
-  }).join("") + (model.cpNote ? `<div class="cp-note">${esc(model.cpNote)}</div>` : "");
+  }).join("");
+  $("#cp").innerHTML = html + (model.cpNote ? `<div class="cp-note">${esc(model.cpNote)}</div>` : "");
 }
 
 function renderHeap(s) {
   const h = s.heap;
   if (h.kind === "none") {
-    $("heap").innerHTML = `<div class="no-array">no array yet</div>`;
+    $("#heap").innerHTML = `<div class="no-array">no array yet</div>`;
     return;
   }
 
@@ -523,10 +623,9 @@ function renderHeap(s) {
     const cells = [];
     for (let i = 8; i <= 12; i++) {
       const val = i === 10 && h.write === 10 ? 12 : 0;
-      const cls = i === h.write ? " write" : i === h.read ? " read" : "";
-      cells.push(`<div class="arr-cell${cls}"><span class="ai">${i}</span><span class="av">${val}</span></div>`);
+      cells.push(`<div class="arr-cell" data-index="${i}"><span class="ai">${i}</span><span class="av">${val}</span></div>`);
     }
-    $("heap").innerHTML = `
+    $("#heap").innerHTML = `
       <div class="array-head"><b>int[100]@1</b><span>length 100</span></div>
       <div class="array-window"><span class="ellipsis">…</span>${cells.join("")}<span class="ellipsis">…</span></div>
     `;
@@ -535,14 +634,13 @@ function renderHeap(s) {
 
   if (h.kind === "threads") {
     const cells = h.elements.map((el, i) => {
-      const cls = i === h.write ? " write" : "";
       const v = el ? "ref" : "null";
-      return `<div class="arr-cell${cls}"><span class="ai">${i}</span><span class="av">${v}</span></div>`;
+      return `<div class="arr-cell" data-index="${i}"><span class="ai">${i}</span><span class="av">${v}</span></div>`;
     }).join("");
     const thread = h.thread
       ? `<div class="object-card">object · <b>Thread@2</b>${h.init ? " · &lt;init&gt; called" : ""}</div>`
       : "";
-    $("heap").innerHTML = `
+    $("#heap").innerHTML = `
       <div class="array-head"><b>Thread[10]@1</b><span>length 10</span></div>
       <div class="array-window">${cells}</div>
       ${thread}
@@ -559,7 +657,7 @@ function renderHeap(s) {
       }
       rows.push(`<div class="grid-row"><span class="row-label">${r}</span>${cells.join("")}</div>`);
     }
-    $("heap").innerHTML = `
+    $("#heap").innerHTML = `
       <div class="array-head"><b>int[10][5][]@1</b><span>10 × 5 · third dim null</span></div>
       <div class="grid-wrap">${rows.join("")}</div>
       <div class="grid-note">multianewarray dim 2: only the first two dimensions are allocated; every int[5] has a null third dimension.</div>
@@ -568,79 +666,328 @@ function renderHeap(s) {
 }
 
 function renderFrame(s) {
-  const stateText = s.returned ? "returned" : "running";
-  frameState.textContent = stateText;
-  frameState.className = `hint ${stateText}`;
+  const returned = s.returned;
+  const stateText = returned ? "returned" : "running";
+  $("#frame-title").textContent = returned ? "Frame popped" : "Current Frame";
+  $("#frame-hint").textContent = model.title;
 
-  const locals = s.locals.map((l, i) => {
-    if (l.value === "—") {
-      return `<div class="local empty"><div class="lslot">slot ${i}</div></div>`;
-    }
-    return `<div class="local">
-    <div class="lname">${esc(l.name)}<span class="ltype">${esc(l.type)}</span></div>
-    <div class="lval">${esc(l.value)}</div>
-    <div class="lslot">slot ${i}</div>
-  </div>`;
-  }).join("");
+  const locals = '<div class="local-head"><span>Slot</span><span>Name</span><span>Value</span></div>' +
+    s.locals.map((l, i) => {
+      /* 尚未赋值的 slot 同时隐藏变量名，只保留 slot 编号与 "—" 占位。 */
+      const unset = l.value === "—";
+      return `<div class="local" data-slot="${i}" title="${esc(l.type)}">
+        <span class="num-slot">${i}</span>
+        <span class="lname">${unset ? "" : esc(l.name)}</span>
+        <span class="lval${unset ? " unset" : ""}">${esc(l.value)}</span>
+      </div>`;
+    }).join("");
 
-  const cells = [];
-  for (let u = 0; u < model.maxDepth; u++) {
-    const val = s.stack[u];
-    if (val) {
-      cells.push(`<div class="unitrow">
-        <span class="unitlabel">unit ${u}</span>
-        <div class="cell filled ${val.kind === "int" ? "int" : ""}${val.fresh ? " fresh" : ""}">${esc(val.text)}</div>
-      </div>`);
-    } else {
-      cells.push(`<div class="unitrow">
-        <span class="unitlabel">unit ${u}</span>
-        <div class="cell"></div>
-      </div>`);
-    }
-  }
+  const rail = Array.from({ length: model.maxDepth }, (_, i) => `<div class="tick">${i + 1}</div>`).join("");
+  const cards = s.stack.map((v) =>
+    `<div class="scard${v.fresh ? " fresh" : ""}"><span class="v">${esc(v.text)}</span><span class="t">${esc(v.kind)}</span></div>`
+  ).join("") || '<div class="empty">(empty)</div>';
 
-  $("frame").innerHTML = `
-    <div class="frame-head">
-      <span class="mname">${esc(model.title)}</span>
-      <span class="state ${s.returned ? "returned" : "running"}">${stateText}</span>
+  const box = $("#frame");
+  box.classList.toggle("returned", returned);
+  box.innerHTML = `
+    <span class="frame-state${returned ? " returned" : ""}">${stateText}</span>
+    <div class="frame-region locals-region">
+      <div class="region-head"><span class="region-title">Local Variable Table</span></div>
+      <div class="locals" id="locals">${locals}</div>
     </div>
-    <div class="frame-body">
-      <div class="frame-col">
-        <div class="sublabel">local variable table</div>
-        <div class="locals">${locals}</div>
+    <div class="frame-region stack-region">
+      <div class="region-head"><span class="region-title">Operand Stack</span></div>
+      <div class="stackwrap">
+        <div class="rail">${rail}</div>
+        <div class="stack">${cards}</div>
       </div>
-      <div class="frame-col stack-col">
-        <div class="sublabel">operand stack</div>
-        <div class="stack">${cells.join("")}</div>
-        <div class="depth">depth ${s.stack.length} / ${model.maxDepth}</div>
-      </div>
+      <div class="stackhead"><span>depth = ${s.stack.length} / ${model.maxDepth}</span></div>
     </div>
+    <div class="frame-note"><b>Frame popped.</b> ${esc(s.desc.replace(/^Frame popped:\s*/, ""))}</div>
   `;
 }
 
+/* ------------------------------------------------------------------ */
+/* 动画：与 article01_web 同构，默认开启，用户可随时开关                  */
+/* ------------------------------------------------------------------ */
+
+/* 动画时长（ms）；下方的 --fx-* 由这里同步，改节奏时要一起看 CSS。 */
+const FX = {
+  token: 640, tokenShort: 560, fade: 160, arc: 720, ring: 340,
+  copyPulse: 700, landPulse: 620, firePulse: 700,
+  stagger: 140, landDelay: 420, expr: 720, run: 800
+};
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty("--fx-copy", FX.copyPulse + "ms");
+rootStyle.setProperty("--fx-land", FX.landPulse + "ms");
+rootStyle.setProperty("--fx-fire", FX.firePulse + "ms");
+
+const fxLayer = $("#fx-layer");
+const fxTimers = new Set();
+function fxLater(fn, ms) {
+  const id = window.setTimeout(() => { fxTimers.delete(id); fn(); }, ms);
+  fxTimers.add(id);
+  return id;
+}
+/* 清掉临时特效：定时器、overlay 动画、元素动画和 fired/reading/landed 类。 */
+function clearFx() {
+  fxTimers.forEach((id) => clearTimeout(id));
+  fxTimers.clear();
+  fxLayer.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  fxLayer.replaceChildren();
+  const fb = $(".frame-body");
+  if (fb) fb.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+  $$(".fired, .reading, .landed").forEach((el) => el.classList.remove("fired", "reading", "landed"));
+}
+
+/* 动画开关：默认开启，用户可随时勾选/取消，并持久化到 localStorage。
+ * 不再因系统 prefers-reduced-motion 强制禁用复选框，移动端同样可开启/关闭。 */
+const fxToggle = $("#fx-toggle");
+try { fxToggle.checked = localStorage.getItem("article08-fx") !== "0"; } catch (e) { /* ignore */ }
+function fxOn() { return fxToggle.checked; }
+function syncFxMode() {
+  document.documentElement.classList.toggle("fx-off", !fxOn());
+}
+fxToggle.addEventListener("change", () => {
+  try { localStorage.setItem("article08-fx", fxToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  syncFxMode();
+  clearFx();
+});
+syncFxMode();
+
+function center(el) {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/* 必须在 render() 之前调用：渲染会重建 locals / stack / heap 的 DOM。
+ * 坐标用 getBoundingClientRect() 取视口坐标，因为 #fx-layer 是 fixed 定位。 */
+function captureFrameRects() {
+  const locals = {};
+  $$("#locals .local").forEach((el) => {
+    locals[el.dataset.slot] = center(el.querySelector(".lval") || el);
+  });
+  const stack = $$("#frame .stack .scard").map(center);
+  const insn = $$("#insns .insn")[state.step];
+  return {
+    locals,
+    stack,
+    insnBody: center(insn ? insn.querySelector(".insn-body") : null),
+    heap: center($("#heap .array-head") || $("#heap"))
+  };
+}
+
+function ring(p, variant) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-ring" + (variant ? " " + variant : "");
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([{ transform: "scale(.4)", opacity: .9 }, { transform: "scale(2)", opacity: 0 }],
+    { duration: FX.ring, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+function drawArc(from, to, variant) {
+  if (!fxOn() || !from || !to) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "fx-svg");
+  const path = document.createElementNS(ns, "path");
+  const lift = Math.min(36, 12 + Math.abs(to.y - from.y) * .12);
+  path.setAttribute("d", "M " + from.x + " " + from.y +
+    " C " + (from.x + (to.x - from.x) * .3) + " " + (from.y - lift) + ", " +
+    ((from.x + to.x) / 2) + " " + (to.y - lift) + ", " + to.x + " " + to.y);
+  path.setAttribute("class", "fx-path" + (variant ? " " + variant : ""));
+  svg.appendChild(path);
+  fxLayer.appendChild(svg);
+  const len = Math.ceil(path.getTotalLength());
+  if (!len) { svg.remove(); return; }
+  path.style.strokeDasharray = String(len);
+  path.style.strokeDashoffset = String(len);
+  const a = path.animate([
+    { strokeDashoffset: len, opacity: 0 },
+    { strokeDashoffset: 0, opacity: .85, offset: .55 },
+    { strokeDashoffset: 0, opacity: 0 }
+  ], { duration: FX.arc, easing: "ease-out" });
+  a.onfinish = () => svg.remove();
+}
+
+function flyValue(from, to, text, opts) {
+  if (!fxOn() || !from || !to) return;
+  opts = opts || {};
+  const tok = document.createElement("div");
+  tok.className = "fx-token" + (opts.variant ? " " + opts.variant : "");
+  tok.textContent = String(text);
+  fxLayer.appendChild(tok);
+  const w = tok.offsetWidth, h = tok.offsetHeight;
+  const at = (p, s) => "translate(" + (p.x - w / 2) + "px," + (p.y - h / 2) + "px) scale(" + s + ")";
+  const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 16 };
+  const dur = opts.duration || FX.token;
+  const a = tok.animate([
+    { transform: at(from, .6), opacity: 0 },
+    { transform: at(mid, 1.1), opacity: 1, offset: .45 },
+    { transform: at(to, .85), opacity: 1 }
+  ], { duration: dur, easing: "cubic-bezier(.3,.05,.25,1)", fill: "forwards" });
+  if (opts.tip) {
+    const tip = document.createElement("div");
+    tip.className = "fx-tip" + (opts.variant ? " " + opts.variant : "");
+    tip.textContent = opts.tip;
+    fxLayer.appendChild(tip);
+    const ta = tip.animate([
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 30) + "px)", opacity: 0 },
+      { transform: "translate(" + (from.x - 18) + "px," + (from.y - 42) + "px)", opacity: 1, offset: .35 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 42) + "px)", opacity: 1, offset: .8 },
+      { transform: "translate(" + (to.x - 18) + "px," + (to.y - 36) + "px)", opacity: 0 }
+    ], { duration: dur, easing: "ease-out", fill: "forwards" });
+    ta.onfinish = () => tip.remove();
+  }
+  a.onfinish = () => {
+    ring(to, opts.variant);
+    const out = tok.animate([{ opacity: 1, transform: at(to, .85) }, { opacity: 0, transform: at(to, .6) }],
+      { duration: FX.fade });
+    out.onfinish = () => tok.remove();
+  };
+}
+
+function exprAt(p, text) {
+  if (!fxOn() || !p) return;
+  const d = document.createElement("div");
+  d.className = "fx-expr";
+  d.textContent = text;
+  d.style.left = p.x + "px";
+  d.style.top = p.y + "px";
+  fxLayer.appendChild(d);
+  const a = d.animate([
+    { opacity: 0, transform: "translate(-50%,-140%)" },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .3 },
+    { opacity: 1, transform: "translate(-50%,-150%)", offset: .75 },
+    { opacity: 0, transform: "translate(-50%,-160%)" }
+  ], { duration: FX.expr, easing: "ease-out" });
+  a.onfinish = () => d.remove();
+}
+
+function pulse(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  fxLater(() => el.classList.remove(cls), FX.firePulse + 80);
+}
+
+/* 播放“刚执行的指令”的动画：executed 是执行前的 state.step，before 是 render() 前的坐标。
+ * 面板已切到执行后的快照，动画负责补上刚才那条指令的搬运过程。 */
+function playFx(executed, before) {
+  if (!fxOn() || executed < 0) return;
+  const ins = model.insns[executed];
+  const beforeSnap = model.snaps[executed];
+  const afterSnap = model.snaps[state.step];
+  before = before || { locals: {}, stack: [], insnBody: null, heap: null };
+  pulse($$("#insns .insn")[executed], "fired");
+  pulse($('#source .line[data-line="' + afterSnap.line + '"]'), "fired");
+
+  const cards = $$("#frame .stack .scard");
+  const topCard = cards.length ? cards[cards.length - 1] : null;
+  const to = topCard ? center(topCard) : null;
+  const stackTopBefore = before.stack[before.stack.length - 1] || null;
+  const pushedValue = afterSnap.stack.length ? afterSnap.stack[afterSnap.stack.length - 1].text : "";
+  const poppedValue = beforeSnap.stack.length ? beforeSnap.stack[beforeSnap.stack.length - 1].text : "";
+  const slot = /^([ilfda])(load|store)_(\d+)$/.exec(ins.text);
+
+  if (slot && slot[2] === "load") {
+    const localEl = $('#locals .local[data-slot="' + slot[3] + '"]');
+    if (localEl) pulse(localEl, "reading");
+    const from = before.locals[slot[3]];
+    if (topCard && from) {
+      drawArc(from, to, "slot");
+      flyValue(from, to, pushedValue, { variant: "slot", tip: "slot " + slot[3] + " → stack" });
+      pulse(topCard, "landed");
+    }
+  } else if (slot && slot[2] === "store") {
+    const localEl = $('#locals .local[data-slot="' + slot[3] + '"]');
+    const toLocal = center(localEl ? (localEl.querySelector(".lval") || localEl) : null);
+    if (stackTopBefore && toLocal) {
+      drawArc(stackTopBefore, toLocal, "slot");
+      flyValue(stackTopBefore, toLocal, poppedValue, { variant: "slot", tip: "stack → slot " + slot[3] });
+    }
+  } else if (ins.text.startsWith("bipush") || ins.text.startsWith("iconst_")) {
+    if (topCard && before.insnBody) {
+      drawArc(before.insnBody, to, "stack");
+      flyValue(before.insnBody, to, pushedValue, { variant: "stack", tip: ins.text });
+      pulse(topCard, "landed");
+    }
+  } else if (ins.text === "newarray int" || ins.text.startsWith("anewarray") || ins.text.startsWith("multianewarray")) {
+    const heapEl = $("#heap .array-head") || $("#heap");
+    if (stackTopBefore && heapEl) {
+      const toHeap = center(heapEl);
+      drawArc(stackTopBefore, toHeap, "stack");
+      flyValue(stackTopBefore, toHeap, poppedValue, { variant: "stack", tip: "allocate array on heap" });
+      pulse(heapEl, "landed");
+    }
+  } else if (ins.text === "iastore" || ins.text === "aastore") {
+    const cell = $('#heap .arr-cell[data-index="' + afterSnap.heap.write + '"]');
+    if (stackTopBefore && cell) {
+      const toCell = center(cell);
+      drawArc(stackTopBefore, toCell, "stack");
+      flyValue(stackTopBefore, toCell, poppedValue, { variant: "stack", tip: "write array cell" });
+      pulse(cell, "landed");
+    }
+  } else if (ins.text === "iaload") {
+    const cell = $('#heap .arr-cell[data-index="' + afterSnap.heap.read + '"]');
+    if (cell && topCard) {
+      const fromCell = center(cell);
+      drawArc(fromCell, to, "stack");
+      flyValue(fromCell, to, pushedValue, { variant: "stack", tip: "read array cell" });
+      pulse(topCard, "landed");
+    }
+  } else if (ins.text === "dup") {
+    if (topCard) {
+      pulse(topCard, "landed");
+      exprAt(center(topCard), "dup " + poppedValue);
+    }
+  } else if (ins.text.startsWith("new ") || ins.text.startsWith("invokespecial")) {
+    pulse($("#heap .object-card"), "landed");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 控制                                                               */
+/* ------------------------------------------------------------------ */
+
 function step() {
   if (state.step >= lastStep()) return;
+  const executed = state.step;
+  const before = captureFrameRects();
   state.step += 1;
   render();
-  if (state.step >= lastStep()) stop();
+  playFx(executed, before);
+  if (state.step >= lastStep()) stopRun();
 }
 
 function run() {
-  if (state.timer !== null || state.step >= lastStep()) return;
+  if (state.timer !== null) { stopRun(); return; }
+  if (state.step >= lastStep()) return;
+  runBtn.textContent = "Pause";
   state.timer = setInterval(() => {
-    if (state.step >= lastStep()) { stop(); return; }
-    state.step += 1;
-    render();
-    if (state.step >= lastStep()) stop();
-  }, 800);
-  render();
+    if (state.step >= lastStep()) { stopRun(); return; }
+    step();
+  }, FX.run);
+  step();
 }
 
-function stop() {
+function stopRun() {
   if (state.timer !== null) {
     clearInterval(state.timer);
     state.timer = null;
+    runBtn.textContent = "Run";
   }
+}
+
+function stop() {
+  stopRun();
+  clearFx();
   render();
 }
 
@@ -663,19 +1010,29 @@ document.querySelectorAll(".seg button").forEach((b) => {
 stepBtn.addEventListener("click", step);
 runBtn.addEventListener("click", run);
 resetBtn.addEventListener("click", reset);
+document.querySelectorAll(".toolbar button").forEach((btn) => btn.addEventListener("click", () => btn.blur()));
 
+/* 快捷键：Space / → 单步（与 Step 按钮上的 <kbd> 对应），R 重置，1/2/3 切换模式。 */
 document.addEventListener("keydown", (e) => {
   const tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
-  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); step(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); stopRun(); step(); }
   else if (e.key === "r" || e.key === "R") reset();
   else if (e.key === "1") switchMethod("createBuffer");
   else if (e.key === "2") switchMethod("createThreadArray");
   else if (e.key === "3") switchMethod("create3DArray");
 });
 
+/* 深链参数：method / step / fx；fx=0/1 覆盖本地偏好并同步复选框。 */
 function initFromQuery() {
   const q = new URLSearchParams(location.search);
+  const fx = q.get("fx");
+  if (fx === "0" || fx === "1") {
+    fxToggle.checked = fx === "1";
+    try { localStorage.setItem("article08-fx", fx); } catch (e) { /* ignore */ }
+  }
+  syncFxMode();
   const m = q.get("method");
   if (m && BUILDERS[m]) state.method = m;
   model = BUILDERS[state.method]();
